@@ -24,6 +24,8 @@ namespace YARG.Menu.Main
 
             // Show the anti-piracy dialog if it hasn't been shown already
             // Also only show it once per game launch
+            // (iOS port: not shown; the app opens straight to the menu.)
+#if !(UNITY_IOS || YARG_MOBILE_UI)
             if (!_antiPiracyDialogShown && SettingsManager.Settings.ShowAntiPiracyDialog)
             {
                 DialogManager.Instance.ShowOneTimeMessage(
@@ -36,6 +38,7 @@ namespace YARG.Menu.Main
 
                 _antiPiracyDialogShown = true;
             }
+#endif
 
             if (SettingsMenu.ConsumeOpenOnNextMenuLoad())
             {
