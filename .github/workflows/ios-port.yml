@@ -13,6 +13,10 @@ concurrency:
   group: yarg-ios-${{ github.ref }}
   cancel-in-progress: false
 
+# Releases: every successful build is published with a direct .ipa link for the phone.
+permissions:
+  contents: write
+
 jobs:
   ios:
     name: iPhone IPA
@@ -124,6 +128,21 @@ jobs:
           name: YARG-Mobile-ipa-run${{ github.run_number }}
           path: ${{ env.IPA }}
           retention-days: 30
+
+      # A direct download link for the phone (Safari / SideStore / LiveContainer):
+      #   this build:  .../releases/download/ios-build-N/YARG-Mobile.ipa
+      #   newest:      .../releases/latest/download/YARG-Mobile.ipa
+      - name: Publish the IPA as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          n=${{ github.run_number }}
+          cp "$IPA" YARG-Mobile.ipa
+          notes="$(git log -1 --format=%B | grep -v '^Co-Authored-By' || true)"
+          gh release create "ios-build-$n" YARG-Mobile.ipa             --repo "${{ github.repository }}" --target "${{ github.sha }}"             --title "iOS Build $n - Claude Strife" --notes "$notes" --latest
+          url="https://github.com/${{ github.repository }}/releases/download/ios-build-$n/YARG-Mobile.ipa"
+          echo "### 📱 Download on iPhone: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the build logs
         if: failure()
