@@ -69,6 +69,7 @@ namespace YARG.Input.Touch
 
             BuildPads();
             BuildToggle();
+            BuildPauseButton();
 
             ApplySafeArea();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -88,6 +89,55 @@ namespace YARG.Input.Touch
             {
                 ApplySafeArea();
             }
+
+            // The pause button shows during gameplay and hides while the game is paused
+            // (the pause menu is tapped directly).
+            if (_gameManager == null && IsGameplayLoaded())
+            {
+                _gameManager = FindAnyObjectByType<YARG.Gameplay.GameManager>();
+            }
+            bool showPause = _gameManager != null && _gameManager.IsSongStarted && !_gameManager.Paused;
+            if (_pauseButton.activeSelf != showPause)
+            {
+                _pauseButton.SetActive(showPause);
+            }
+        }
+
+        private GameObject _pauseButton;
+        private YARG.Gameplay.GameManager _gameManager;
+
+        /// <summary>
+        /// A pause button near the top right that always works: it calls the game directly
+        /// rather than going through a controller profile, so it also pauses a bot-only song.
+        /// </summary>
+        private void BuildPauseButton()
+        {
+            var rect = NewRect("Pause Button", _safeArea);
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.sizeDelta = new Vector2(120f, 88f);
+            rect.anchoredPosition = new Vector2(-24f, -64f);
+
+            YARG.Menu.IosTouchStyle.AddRoundedImage(rect.gameObject, YARG.Menu.IosTouchStyle.OutlineColor);
+            var fill = NewRect("Fill", rect);
+            Stretch(fill);
+            fill.offsetMin = new Vector2(4f, 4f);
+            fill.offsetMax = new Vector2(-4f, -4f);
+            YARG.Menu.IosTouchStyle.AddRoundedImage(fill.gameObject, new Color(0.03f, 0.07f, 0.13f, 0.92f))
+                .raycastTarget = false;
+            AddLabel(rect, "II").fontSize = 44;
+
+            var button = rect.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(() =>
+            {
+                if (_gameManager != null && !_gameManager.Paused)
+                {
+                    _gameManager.Pause();
+                }
+            });
+
+            _pauseButton = rect.gameObject;
+            _pauseButton.SetActive(false);
         }
 
         private void BuildPads()
@@ -119,19 +169,12 @@ namespace YARG.Input.Touch
             down.sizeDelta = new Vector2(420f, 180f);
             down.anchoredPosition = new Vector2(-margin - 420f, bottom);
 
-            // Star power above the strum bar; pause at the top centre.
+            // Star power above the strum bar. (Pause is its own button: see BuildPauseButton.)
             var star = NewPad("Star Power", root, "<Gamepad>/select", new Color(0.55f, 0.85f, 1f));
             Anchor(star, new Vector2(1f, 0f));
             star.sizeDelta = new Vector2(200f, 120f);
             star.anchoredPosition = new Vector2(-margin - 200f, bottom + 2 * 180f + 40f);
             AddLabel(star, "STAR");
-
-            // Pause sits just right of the PADS pill at the top centre.
-            var pause = NewPad("Pause", root, "<Gamepad>/start", new Color(1f, 1f, 1f));
-            Anchor(pause, new Vector2(0.5f, 1f));
-            pause.sizeDelta = new Vector2(160f, 80f);
-            pause.anchoredPosition = new Vector2(TOGGLE_WIDTH / 2f + 24f, -TOGGLE_TOP - 80f);
-            AddLabel(pause, "II");
         }
 
         private const float TOGGLE_WIDTH = 230f, TOGGLE_HEIGHT = 76f, TOGGLE_TOP = 14f;
@@ -205,9 +248,13 @@ namespace YARG.Input.Touch
 
         private void OnSceneUnloaded(Scene scene)
         {
-            if (scene.name == GAMEPLAY_SCENE && !_userOverride)
+            if (scene.name == GAMEPLAY_SCENE)
             {
-                SetVisible(false);
+                _gameManager = null;
+                if (!_userOverride)
+                {
+                    SetVisible(false);
+                }
             }
         }
 

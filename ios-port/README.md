@@ -29,7 +29,8 @@ full-width cards.
 
 Playing without a controller: on-screen pads (`Assets/Script/Input/Touch/TouchGuitarOverlay.cs`)
 appear during gameplay as a virtual gamepad — five frets bottom-left, strum up/down
-bottom-right, star power above the strum, pause at the top. The "PADS" pill (top centre) shows or
+bottom-right, star power above the strum. A pause button near the top right works at any time during a
+song (also with only a bot playing). The "PADS" pill (top centre) shows or
 hides them anywhere. Make a five-fret guitar profile once, bind it to the on-screen
 gamepad ("Default Gamepad as 5F Guitar" works as-is), then tap a pad to connect it.
 Controllers: Bluetooth gamepads iOS recognises (Xbox, PlayStation, Switch Pro, MFi) work,
