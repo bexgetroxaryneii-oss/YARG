@@ -2280,6 +2280,10 @@
                 "Name": "Menu Size",
                 "Description": "Makes menu text and buttons bigger for easier touching (percent of normal size)."
             },
+            "WifiRemote": {
+                "Name": "Wi-Fi Remote",
+                "Description": "Opens this app's folder to a computer on the same Wi-Fi: upload songs, follow the log and take screenshots in a browser. The address shows when it turns on. Turn it off when you are done."
+            },
             "ShowCursorTimer": {
                 "Name": "Cursor Show Time",
                 "Description": "How long the cursor will be shown for before hiding. Set to \"0\" for no hiding (playmode)."

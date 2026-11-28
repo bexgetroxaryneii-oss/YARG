@@ -182,6 +182,7 @@ namespace YARG.Settings
                 new HeaderMetadata("Display"),
 #if UNITY_IOS
                 nameof(Settings.MenuSize),
+                nameof(Settings.WifiRemote),
 #endif
                 nameof(Settings.VSync),
                 nameof(Settings.FpsCap),

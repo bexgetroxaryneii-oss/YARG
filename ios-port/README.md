@@ -39,3 +39,10 @@ as a keyboard profile: defaults are frets 1-5, strum Up/Down arrows (or Enter/Ri
 star power Backspace. Wired XInput (Xbox 360-style) devices are generally not recognised by iOS; test before relying on one.
 
 Build: Actions > "YARG iOS build" > Run workflow. The IPA is the run's `YARG-Mobile-ipa-runN` artifact.
+
+Wi-Fi Remote: Settings > Graphics > Wi-Fi Remote turns on a small web server
+(`Assets/Script/Persistent/IosRemote.cs`, port 8080). A toast shows the address, for example
+http://192.168.1.20:8080. From a browser on the same Wi-Fi you can browse, upload (drag in
+song folders), download and delete files in the app's folder, follow the log live and take
+screenshots. It is off by default; turn it off when done (anyone on the network can use it
+while it is on).

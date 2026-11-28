@@ -285,6 +285,9 @@ namespace YARG.Settings
             public SliderSetting MenuSize { get; } = new(110f, 100f, 140f,
                 value => YARG.Menu.IosMenuLayout.SetScale(value / 100f), wholeNumbers: true);
 
+            // iOS port: the Wi-Fi Remote web server (YARG.IosRemote polls this).
+            public ToggleSetting WifiRemote { get; } = new(false);
+
             public ToggleSetting PauseOnDeviceDisconnect { get; } = new(true);
             public ToggleSetting PauseOnFocusLoss { get; } = new(true);
             public ToggleSetting PauseOnMenuOpen { get; } = new(true);

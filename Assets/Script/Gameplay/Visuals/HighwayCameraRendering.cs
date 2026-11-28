@@ -327,9 +327,17 @@ namespace YARG.Gameplay.Visuals
             }
 
             float scaling = 1.0f;
+            // The fade mask is drawn with "BlendOp Max". Apple GPUs (iOS) cannot blend 32-bit
+            // float targets, so the mask stayed empty there and the highway never faded out
+            // where notes spawn. Half floats are blendable everywhere and plenty for an alpha.
+            var maskFormat = SystemInfo.IsFormatSupported(
+                UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,
+                UnityEngine.Experimental.Rendering.GraphicsFormatUsage.Blend)
+                ? RenderTextureFormat.RFloat
+                : RenderTextureFormat.RHalf;
             var descriptor = new RenderTextureDescriptor(
                 (int)(Screen.width * scaling), (int)(Screen.height * scaling),
-                RenderTextureFormat.RFloat)
+                maskFormat)
             {
                 mipCount = 0,
             };

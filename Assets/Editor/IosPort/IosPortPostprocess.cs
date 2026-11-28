@@ -104,6 +104,7 @@ int BASS_SetEAXParameters(int env, float vol, float decay, float damp)
             root.SetBoolean("UIStatusBarHidden", true);
             root.SetString("NSMicrophoneUsageDescription", "YARG uses the microphone for vocals.");
             root.SetString("NSBluetoothAlwaysUsageDescription", "YARG uses Bluetooth for instrument controllers.");
+            root.SetString("NSLocalNetworkUsageDescription", "The Wi-Fi Remote lets a computer on your network open YARG's folder.");
 
             plist.WriteToFile(plistPath);
         }
