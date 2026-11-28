@@ -183,6 +183,8 @@ namespace YARG.Settings
 #if UNITY_IOS || YARG_MOBILE_UI
                 nameof(Settings.MenuSize),
                 nameof(Settings.WifiRemote),
+                nameof(Settings.TouchTapMode),
+                nameof(Settings.TouchAutoStarPower),
 #endif
                 nameof(Settings.VSync),
                 nameof(Settings.FpsCap),

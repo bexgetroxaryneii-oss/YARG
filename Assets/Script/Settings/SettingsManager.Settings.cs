@@ -288,6 +288,10 @@ namespace YARG.Settings
             // iOS port: the Wi-Fi Remote web server (YARG.IosRemote polls this).
             public ToggleSetting WifiRemote { get; } = new(false);
 
+            // iOS port: touch-screen five-fret guitar (YARG.Input.Touch.TouchTapLanes).
+            public ToggleSetting TouchTapMode { get; } = new(true);
+            public ToggleSetting TouchAutoStarPower { get; } = new(false);
+
             public ToggleSetting PauseOnDeviceDisconnect { get; } = new(true);
             public ToggleSetting PauseOnFocusLoss { get; } = new(true);
             public ToggleSetting PauseOnMenuOpen { get; } = new(true);

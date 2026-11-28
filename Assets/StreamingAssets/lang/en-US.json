@@ -2280,6 +2280,14 @@
                 "Name": "Menu Size",
                 "Description": "Makes menu text and buttons bigger for easier touching (percent of normal size)."
             },
+            "TouchTapMode": {
+                "Name": "Touch Tap Mode",
+                "Description": "Play five-fret guitar on the screen: touch the lower half of the highway, no strumming. Hold a chord's lowest fret and tap any higher one to play the whole chord; holding counts for one repeat. Touch off the highway for Star Power."
+            },
+            "TouchAutoStarPower": {
+                "Name": "Touch Auto Star Power",
+                "Description": "In Touch Tap Mode, Star Power goes off by itself when the bar is full."
+            },
             "WifiRemote": {
                 "Name": "Wi-Fi Remote",
                 "Description": "Opens this app's folder to a computer on the same Wi-Fi: upload songs, follow the log and take screenshots in a browser. The address shows when it turns on. Turn it off when you are done."

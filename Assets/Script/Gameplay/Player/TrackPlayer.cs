@@ -406,6 +406,7 @@ namespace YARG.Gameplay.Player
 
             OriginalNoteTrack = GetNotes(chart);
             player.Profile.ApplyModifiers(OriginalNoteTrack, chart.SyncTrack);
+            ApplyTouchModifiers(OriginalNoteTrack);
 
             NoteTrack = OriginalNoteTrack;
             Notes = NoteTrack.Notes;
@@ -536,6 +537,11 @@ namespace YARG.Gameplay.Player
         }
 
         protected abstract InstrumentDifficulty<TNote> GetNotes(SongChart chart);
+
+        /// <summary>iOS port: chart changes for touch-screen players (see FiveFretGuitarPlayer).</summary>
+        protected virtual void ApplyTouchModifiers(InstrumentDifficulty<TNote> track)
+        {
+        }
         protected abstract TEngine CreateEngine();
 
         protected virtual void FinishInitialization()
@@ -561,11 +567,13 @@ namespace YARG.Gameplay.Player
             Player.Profile.CurrentDifficulty = difficulty;
             var targetInstrumentDifficulty = GetNotes(Chart);
             Player.Profile.ApplyModifiers(targetInstrumentDifficulty, SyncTrack);
+            ApplyTouchModifiers(targetInstrumentDifficulty);
 
             var newInstrumentDifficulty = NoteTrack.Splice(targetInstrumentDifficulty, spliceTime);
 
             // OriginalNoteTrack = newInstrumentDifficulty;
             Player.Profile.ApplyModifiers(OriginalNoteTrack, SyncTrack);
+            ApplyTouchModifiers(OriginalNoteTrack);
             NoteTrack = newInstrumentDifficulty;
             Notes = NoteTrack.Notes;
 

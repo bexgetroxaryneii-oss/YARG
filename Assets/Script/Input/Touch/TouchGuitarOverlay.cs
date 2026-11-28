@@ -72,6 +72,11 @@ namespace YARG.Input.Touch
             BuildArrow();
             BuildPauseButton();
 
+            // Tap mode: invisible lanes over the highway (the pads above stay hidden then).
+            _tapLanes = gameObject.AddComponent<TouchTapLanes>();
+            _tapLanes.SetBlockers((RectTransform) _pauseButton.transform, _toggleRect,
+                (RectTransform) transform.Find("Pads Arrow"));
+
             // Show the PADS pill for a moment at launch, then tuck it away behind the arrow.
             _collapseAt = Time.unscaledTime + PILL_FIRST_SHOW;
             SetPillShown(true, animate: false);
@@ -114,6 +119,7 @@ namespace YARG.Input.Touch
         }
 
         private GameObject _pauseButton;
+        private TouchTapLanes _tapLanes;
         private YARG.Gameplay.GameManager _gameManager;
 
         /// <summary>
@@ -380,7 +386,8 @@ namespace YARG.Input.Touch
             if (scene.name == GAMEPLAY_SCENE)
             {
                 _userOverride = false;
-                SetVisible(true);
+                // In tap mode the highway itself is the controller; the pads are optional.
+                SetVisible(!TouchTapLanes.Enabled);
             }
         }
 

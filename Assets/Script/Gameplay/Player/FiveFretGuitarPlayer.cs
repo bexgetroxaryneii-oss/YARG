@@ -158,7 +158,28 @@ namespace YARG.Gameplay.Player
         protected virtual Instrument GetBassInstrument() => Instrument.FiveFretBass;
 
         /// <summary>The engine preset to use for this guitar variant.</summary>
-        protected virtual EnginePreset.FiveFretGuitarPreset GetEnginePreset() => Player.EnginePreset.FiveFretGuitar;
+        protected virtual EnginePreset.FiveFretGuitarPreset GetEnginePreset()
+        {
+#if UNITY_IOS || YARG_MOBILE_UI
+            // iOS port: touch players get the lenient Casual timing.
+            if (YARG.Input.Touch.TouchTapLanes.IsTouchPlayer(Player))
+            {
+                return EnginePreset.Casual.FiveFretGuitar;
+            }
+#endif
+            return Player.EnginePreset.FiveFretGuitar;
+        }
+
+        protected override void ApplyTouchModifiers(InstrumentDifficulty<GuitarNote> track)
+        {
+#if UNITY_IOS || YARG_MOBILE_UI
+            // iOS port: no strumming on a touch screen; every note is a tap.
+            if (YARG.Input.Touch.TouchTapLanes.IsTouchPlayer(Player))
+            {
+                track.ConvertToGuitarType(GuitarNoteType.Tap);
+            }
+#endif
+        }
 
         /// <summary>Creates the concrete guitar engine instance.</summary>
         protected virtual GuitarEngine BuildEngine(GuitarEngineParameters parameters)
