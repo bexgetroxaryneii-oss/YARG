@@ -34,7 +34,7 @@ namespace YARG
         private string _root;
         private float _nextCheck;
 
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS && !UNITY_EDITOR) || YARG_MOBILE_UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
         {
@@ -63,6 +63,11 @@ namespace YARG
             _nextCheck = Time.unscaledTime + 1f;
 
             bool wanted = SettingsManager.SettingContainer.IsInitialized && SettingsManager.Settings.WifiRemote.Value;
+#if UNITY_EDITOR
+            // Editor preview: always on, so the simulated game can be screenshotted at
+            // http://localhost:8080/screenshot while testing the touch layout.
+            wanted = true;
+#endif
             if (wanted && _listener == null)
             {
                 StartServer();
