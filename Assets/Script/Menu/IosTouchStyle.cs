@@ -84,7 +84,7 @@ namespace YARG.Menu
         /// </summary>
         public static void DecorateMenuEntries(Transform root)
         {
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
             foreach (var group in root.GetComponentsInChildren<VerticalLayoutGroup>(true))
             {
                 if (group.gameObject.name != "Menu Options")

@@ -321,7 +321,7 @@ namespace YARG.Menu.MusicLibrary
         /// </summary>
         private bool SelectFirstOnTouch()
         {
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
             if (IsSelected)
             {
                 return false;

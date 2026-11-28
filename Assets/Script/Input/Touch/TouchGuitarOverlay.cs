@@ -1,4 +1,4 @@
-#if UNITY_IOS || YARG_TOUCH_OVERLAY
+#if UNITY_IOS || YARG_TOUCH_OVERLAY || YARG_MOBILE_UI
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.OnScreen;

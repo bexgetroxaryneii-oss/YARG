@@ -90,7 +90,7 @@ namespace YARG.Menu.ProfileList
 
             RefreshProfileList();
 
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
             PreferDetectedControllerFamily();
 #endif
             _controls = LayoutHelper.GetAllControlsForControllerFamily(CurrentBindingSetFilter);
@@ -573,7 +573,7 @@ namespace YARG.Menu.ProfileList
             };
         }
 
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
         /// <summary>
         /// YARG iOS port: open the bindings on a controller type the phone actually has.
         /// Guitars reach iOS as gamepads (CRKD over Bluetooth) or keyboards (Santroller in

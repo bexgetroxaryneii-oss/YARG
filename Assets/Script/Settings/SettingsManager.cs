@@ -180,7 +180,7 @@ namespace YARG.Settings
             new MetadataTab("Graphics", icon: "Display", new TrackPreviewBuilder())
             {
                 new HeaderMetadata("Display"),
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
                 nameof(Settings.MenuSize),
                 nameof(Settings.WifiRemote),
 #endif

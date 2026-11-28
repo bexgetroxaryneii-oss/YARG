@@ -10,7 +10,7 @@ using YARG.Settings;
 namespace YARG.Menu.ListMenu
 {
     public abstract class ListMenu<TViewType, TViewObject> : MonoBehaviour, IScrollHandler
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
         , IBeginDragHandler, IDragHandler, IEndDragHandler
 #endif
         where TViewType : BaseViewType
@@ -134,7 +134,7 @@ namespace YARG.Menu.ListMenu
         protected virtual void OnDisable()
         {
             CancelRealignBeforeRender();
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
             StopFlick();
 #endif
         }
@@ -491,7 +491,7 @@ namespace YARG.Menu.ListMenu
             return true;
         }
 
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
         // iOS port: drag the list with a finger, and flick it to keep it moving. The list is
         // centred on its selection, so moving the selection one row per row-height dragged
         // scrolls it under the finger.

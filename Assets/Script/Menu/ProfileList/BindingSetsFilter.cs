@@ -19,7 +19,7 @@ namespace YARG.Menu.ProfileList
 
         public void OnEnable()
         {
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
             // YARG iOS port: label each controller type with the devices the phone detects,
             // since guitars arrive as gamepads (CRKD) or keyboards (Santroller) on iOS.
             RebuildOptions();
@@ -35,7 +35,7 @@ namespace YARG.Menu.ProfileList
 #endif
         }
 
-#if UNITY_IOS
+#if UNITY_IOS || YARG_MOBILE_UI
         public void OnDisable()
         {
             InputSystem.onDeviceChange -= OnDeviceChange;
