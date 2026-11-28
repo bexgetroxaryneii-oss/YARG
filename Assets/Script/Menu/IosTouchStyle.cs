@@ -12,7 +12,6 @@ namespace YARG.Menu
     public static class IosTouchStyle
     {
         private const string CARD_NAME = "[Touch Card]";
-        private const float CARD_WIDTH = 600f;
         private const float CARD_LEFT = -40f;
         private const float CARD_EXTRA_HEIGHT = 22f;
         private const float ENTRY_SPACING = 18f;
@@ -104,6 +103,111 @@ namespace YARG.Menu
 #endif
         }
 
+        /// <summary>
+        /// The touch layout for the main menu and game modes menu (they share one layout):
+        /// the options fill the left side, the logo sits top right and the message of the day
+        /// bottom right. Positions are in full-screen terms; <see cref="IosMenuLayout"/> then
+        /// pulls everything into the safe area.
+        /// </summary>
+        public static void ApplyMainMenuLayout(Transform root)
+        {
+#if UNITY_IOS || YARG_MOBILE_UI
+            if (root.Find("Menu Options") is RectTransform options)
+            {
+                // Left column, top to bottom (above the help bar).
+                options.anchorMin = new Vector2(0f, 0f);
+                options.anchorMax = new Vector2(MENU_COLUMN, 1f);
+                options.pivot = new Vector2(0f, 0.5f);
+                options.offsetMin = new Vector2(MENU_LEFT, MENU_BOTTOM);
+                options.offsetMax = new Vector2(0f, -MENU_TOP);
+
+                var fitter = options.GetComponent<ContentSizeFitter>();
+                if (fitter != null)
+                {
+                    fitter.enabled = false;
+                }
+
+                if (options.GetComponent<VerticalLayoutGroup>() is { } group)
+                {
+                    group.childControlWidth = true;
+                    group.childForceExpandWidth = true;
+                    group.childControlHeight = true;
+                    group.childForceExpandHeight = true;
+                    group.childAlignment = TextAnchor.MiddleLeft;
+                    group.spacing = ENTRY_SPACING;
+                }
+
+                foreach (Transform entry in options)
+                {
+                    // Sized by the column, not by the label, so every card is the same.
+                    if (entry.GetComponent<ContentSizeFitter>() is { } entryFitter)
+                    {
+                        entryFitter.enabled = false;
+                    }
+                    if (entry.GetComponent<HorizontalLayoutGroup>() is { } row)
+                    {
+                        row.childAlignment = TextAnchor.MiddleLeft;
+                    }
+
+                    foreach (var text in entry.GetComponentsInChildren<TextMeshProUGUI>(true))
+                    {
+                        if (text.transform.parent == entry)
+                        {
+                            text.fontSize *= ENTRY_TEXT_SCALE;
+                        }
+                    }
+                }
+            }
+
+            if (root.Find("Logo") is RectTransform logo)
+            {
+                logo.anchorMin = logo.anchorMax = new Vector2(1f, 1f);
+                logo.pivot = new Vector2(1f, 1f);
+                logo.anchoredPosition = new Vector2(-SIDE_MARGIN, -LOGO_TOP);
+                logo.localScale = Vector3.one * LOGO_SCALE;
+
+                // The version line ("v0.15 - iOS Build N - ...") right-aligned under the logo,
+                // shrinking to fit instead of running off the screen.
+                if (logo.Find("Version") is RectTransform version)
+                {
+                    version.anchorMin = new Vector2(0f, 0f);
+                    version.anchorMax = new Vector2(1f, 0f);
+                    version.pivot = new Vector2(1f, 1f);
+                    version.offsetMin = new Vector2(-VERSION_EXTRA_WIDTH, -VERSION_HEIGHT);
+                    version.offsetMax = new Vector2(0f, 0f);
+                    if (version.GetComponent<TextMeshProUGUI>() is { } versionText)
+                    {
+                        versionText.alignment = TextAlignmentOptions.TopRight;
+                        versionText.enableAutoSizing = true;
+                        versionText.fontSizeMin = 12f;
+                        versionText.fontSizeMax = 22f; // Scaled up with the logo.
+                        versionText.enableWordWrapping = false;
+                    }
+                }
+            }
+
+            // Only the options and the logo: the message of the day and the social links go.
+            foreach (var name in new[] { "Socials", "Message of the Day" })
+            {
+                if (root.Find(name) is { } extra)
+                {
+                    extra.gameObject.SetActive(false);
+                }
+            }
+#endif
+        }
+
+        private const float MENU_COLUMN = 0.42f; // Width of the options column (screen fraction).
+        private const float MENU_LEFT = 70f;
+        private const float MENU_TOP = 110f; // Below the status line (FPS, clock).
+        private const float MENU_BOTTOM = 100f; // Above the help bar.
+        private const float SIDE_MARGIN = 60f;
+        private const float LOGO_TOP = 60f;
+        private const float ENTRY_TEXT_SCALE = 1.2f;
+        private const float LOGO_SCALE = 2.1f;
+        private const float VERSION_EXTRA_WIDTH = 260f;
+        private const float VERSION_HEIGHT = 44f;
+
         private static void AddCard(RectTransform entry)
         {
             // Before the card exists, so its own chevron text is not picked up.
@@ -117,11 +221,13 @@ namespace YARG.Menu
             // Out of the entry's layout, a fixed width from the entry's left edge, so every
             // card is the same size whatever the length of its label.
             card.AddComponent<LayoutElement>().ignoreLayout = true;
+            // Across the whole entry (entries fill the menu column), reaching a little left
+            // to sit behind the selection marker.
             rect.anchorMin = new Vector2(0f, 0f);
-            rect.anchorMax = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(0f, 0.5f);
-            rect.sizeDelta = new Vector2(CARD_WIDTH, CARD_EXTRA_HEIGHT);
-            rect.anchoredPosition = new Vector2(CARD_LEFT, 0f);
+            rect.offsetMin = new Vector2(CARD_LEFT, -CARD_EXTRA_HEIGHT / 2f);
+            rect.offsetMax = new Vector2(0f, CARD_EXTRA_HEIGHT / 2f);
 
             // The card's image is the tap target; taps go up to the entry's button.
             AddRoundedImage(card, CardColor).raycastTarget = true;

@@ -19,6 +19,7 @@ namespace YARG.Menu.Main
         private void Start()
         {
             _versionText.text = GlobalVariables.Instance.CurrentVersion;
+            YARG.Menu.IosTouchStyle.ApplyMainMenuLayout(transform);
             YARG.Menu.IosTouchStyle.DecorateMenuEntries(transform);
 
             // Show the anti-piracy dialog if it hasn't been shown already

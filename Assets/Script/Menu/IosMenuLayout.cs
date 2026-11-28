@@ -21,6 +21,7 @@ namespace YARG.Menu
         public const float DEFAULT_SCALE = 1.1f;
         private const float MIN_SCALE = 1f, MAX_SCALE = 1.4f;
         private const float SCAN_INTERVAL = 0.5f;
+        private const float TOP_INSET = 0.03f; // Fraction of the screen height.
         private const int MAX_CONTAINER_DEPTH = 3;
         private const string TOUCH_OVERLAY_NAME = "[Touch Guitar Overlay]";
 
@@ -259,8 +260,9 @@ namespace YARG.Menu
                     continue;
                 }
 
-                rect.anchorMin = new Vector2(Mathf.Lerp(left, right, min.x), min.y);
-                rect.anchorMax = new Vector2(Mathf.Lerp(left, right, max.x), max.y);
+                // Also a small gap at the top, so nothing touches the top edge of the screen.
+                rect.anchorMin = new Vector2(Mathf.Lerp(left, right, min.x), min.y * (1f - TOP_INSET));
+                rect.anchorMax = new Vector2(Mathf.Lerp(left, right, max.x), max.y * (1f - TOP_INSET));
             }
         }
     }

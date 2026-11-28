@@ -1,0 +1,100 @@
+{
+    "friendlyName": "YARG iPhone 16 Pro Max",
+    "version": 1,
+    "screens": [
+        {
+            "width": 1320,
+            "height": 2868,
+            "navigationBarHeight": 0,
+            "dpi": 460.0,
+            "orientations": [
+                {
+                    "orientation": 1,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 0.0,
+                        "y": 102.0,
+                        "width": 1320.0,
+                        "height": 2580.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 471.0,
+                            "y": 2702.0,
+                            "width": 378.0,
+                            "height": 111.0
+                        }
+                    ]
+                },
+                {
+                    "orientation": 3,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 186.0,
+                        "y": 63.0,
+                        "width": 2496.0,
+                        "height": 1257.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 33.0,
+                            "y": 471.0,
+                            "width": 111.0,
+                            "height": 378.0
+                        }
+                    ]
+                },
+                {
+                    "orientation": 4,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 186.0,
+                        "y": 63.0,
+                        "width": 2496.0,
+                        "height": 1257.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 2724.0,
+                            "y": 471.0,
+                            "width": 111.0,
+                            "height": 378.0
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "systemInfo": {
+        "deviceModel": "iPhone17,2",
+        "deviceType": 1,
+        "operatingSystem": "iOS 18.0",
+        "operatingSystemFamily": 0,
+        "processorCount": 6,
+        "processorFrequency": 0,
+        "processorType": "arm64e",
+        "supportsAccelerometer": true,
+        "supportsAudio": true,
+        "supportsGyroscope": true,
+        "supportsLocationService": true,
+        "supportsVibration": true,
+        "systemMemorySize": 8192,
+        "graphicsDependentData": [
+            {
+                "graphicsDeviceType": 16,
+                "graphicsMemorySize": 4096,
+                "graphicsDeviceName": "Apple A18 Pro GPU",
+                "graphicsDeviceVendor": "Apple",
+                "graphicsDeviceVersion": "Metal",
+                "graphicsShaderLevel": 50,
+                "maxTextureSize": 16384,
+                "npotSupport": 2,
+                "supportsInstancing": true,
+                "supportsComputeShaders": true
+            }
+        ]
+    }
+}

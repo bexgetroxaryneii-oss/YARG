@@ -47,6 +47,11 @@ namespace YARG
         private void Awake()
         {
             _root = Path.GetFullPath(Application.persistentDataPath);
+
+            // For matching the editor's iPhone simulator profile to the real phone.
+            YargLogger.LogInfo($"Screen: {SystemInfo.deviceModel} {Screen.width}x{Screen.height} " +
+                $"dpi {Screen.dpi} orientation {Screen.orientation} safeArea {Screen.safeArea} " +
+                $"cutouts [{string.Join(", ", Screen.cutouts)}]");
         }
 
         private void Update()

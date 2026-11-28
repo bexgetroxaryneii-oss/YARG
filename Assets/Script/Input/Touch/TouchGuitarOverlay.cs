@@ -177,7 +177,7 @@ namespace YARG.Input.Touch
             AddLabel(star, "STAR");
         }
 
-        private const float TOGGLE_WIDTH = 230f, TOGGLE_HEIGHT = 76f, TOGGLE_TOP = 14f;
+        private const float TOGGLE_WIDTH = 230f, TOGGLE_HEIGHT = 76f, TOGGLE_TOP = 40f;
 
         private void BuildToggle()
         {
