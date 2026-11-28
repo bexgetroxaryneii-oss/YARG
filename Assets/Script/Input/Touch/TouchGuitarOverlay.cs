@@ -69,7 +69,12 @@ namespace YARG.Input.Touch
 
             BuildPads();
             BuildToggle();
+            BuildArrow();
             BuildPauseButton();
+
+            // Show the PADS pill for a moment at launch, then tuck it away behind the arrow.
+            _collapseAt = Time.unscaledTime + PILL_FIRST_SHOW;
+            SetPillShown(true, animate: false);
 
             ApplySafeArea();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -88,6 +93,11 @@ namespace YARG.Input.Touch
             if (Screen.safeArea != _lastSafeArea)
             {
                 ApplySafeArea();
+            }
+
+            if (_pillShown && Time.unscaledTime >= _collapseAt)
+            {
+                SetPillShown(false, animate: true);
             }
 
             // The pause button shows during gameplay and hides while the game is paused
@@ -115,8 +125,8 @@ namespace YARG.Input.Touch
             var rect = NewRect("Pause Button", _safeArea);
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(1f, 1f);
-            rect.sizeDelta = new Vector2(120f, 88f);
-            rect.anchoredPosition = new Vector2(-24f, -64f);
+            rect.sizeDelta = new Vector2(120f, 80f);
+            rect.anchoredPosition = new Vector2(-24f, -100f); // Below the FPS / clock line.
 
             YARG.Menu.IosTouchStyle.AddRoundedImage(rect.gameObject, YARG.Menu.IosTouchStyle.OutlineColor);
             var fill = NewRect("Fill", rect);
@@ -148,7 +158,7 @@ namespace YARG.Input.Touch
 
             // Frets: a row along the bottom-left, held with the left hand.
             // "bottom" hugs the lower screen edge; "margin" keeps the pads off the side edges.
-            const float fretSize = 150f, fretGap = 18f, margin = 30f, bottom = 8f;
+            const float fretSize = 120f, fretGap = 14f, margin = 30f, bottom = 8f; // Clear of the highway.
             for (int i = 0; i < FRETS.Length; i++)
             {
                 var pad = NewPad($"Fret {i + 1}", root, FRETS[i].Path, FRETS[i].Color);
@@ -184,6 +194,8 @@ namespace YARG.Input.Touch
             // A pill at the top centre: in landscape the Dynamic Island and the rounded
             // corners are on the sides, so nothing covers it there.
             var toggle = NewRect("Pads Toggle", transform);
+            _toggleRect = toggle;
+            _toggleGroup = toggle.gameObject.AddComponent<CanvasGroup>();
             toggle.anchorMin = toggle.anchorMax = new Vector2(0.5f, 1f);
             toggle.pivot = new Vector2(0.5f, 1f);
             toggle.sizeDelta = new Vector2(TOGGLE_WIDTH, TOGGLE_HEIGHT);
@@ -203,8 +215,134 @@ namespace YARG.Input.Touch
             {
                 _userOverride = true;
                 SetVisible(!_visible);
+                _collapseAt = Time.unscaledTime + PILL_AUTO_HIDE;
             });
             _toggleLabel = AddLabel(toggle, "PADS");
+        }
+
+        // ---- The PADS pill tucks away behind a faint arrow ----
+
+        private const float PILL_FIRST_SHOW = 3f;
+        private const float PILL_AUTO_HIDE = 4f;
+        private const float PILL_SLIDE_TIME = 0.25f;
+        private const float ARROW_ALPHA = 0.2f;
+
+        private RectTransform _toggleRect;
+        private CanvasGroup _toggleGroup;
+        private CanvasGroup _arrowGroup;
+        private Image _arrowHitArea;
+        private bool _pillShown;
+        private float _collapseAt;
+        private Coroutine _slide;
+
+        /// <summary>
+        /// A faint down arrow at the top centre. Tapping it, or swiping down on it, brings the
+        /// PADS pill back down; the pill slides away again after a few seconds.
+        /// </summary>
+        private void BuildArrow()
+        {
+            var arrow = NewRect("Pads Arrow", transform);
+            arrow.anchorMin = arrow.anchorMax = new Vector2(0.5f, 1f);
+            arrow.pivot = new Vector2(0.5f, 1f);
+            arrow.sizeDelta = new Vector2(280f, 110f); // A generous touch target.
+            arrow.anchoredPosition = Vector2.zero;
+
+            _arrowHitArea = arrow.gameObject.AddComponent<Image>();
+            _arrowHitArea.color = Color.clear;
+            arrow.gameObject.AddComponent<ArrowHandle>().Overlay = this;
+
+            // A chevron ("v") from two bars.
+            var chevron = NewRect("Chevron", arrow);
+            chevron.anchorMin = chevron.anchorMax = new Vector2(0.5f, 1f);
+            chevron.sizeDelta = new Vector2(90f, 40f);
+            chevron.anchoredPosition = new Vector2(0f, -34f);
+            _arrowGroup = chevron.gameObject.AddComponent<CanvasGroup>();
+            _arrowGroup.blocksRaycasts = false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var bar = NewRect("Bar", chevron);
+                bar.sizeDelta = new Vector2(52f, 11f);
+                bar.anchoredPosition = new Vector2(side * 19f, 0f);
+                bar.localRotation = Quaternion.Euler(0f, 0f, side * 32f);
+                var image = bar.gameObject.AddComponent<Image>();
+                image.color = Color.white;
+                image.raycastTarget = false;
+            }
+        }
+
+        private void ShowPill()
+        {
+            _collapseAt = Time.unscaledTime + PILL_AUTO_HIDE;
+            if (!_pillShown)
+            {
+                SetPillShown(true, animate: true);
+            }
+        }
+
+        private void SetPillShown(bool shown, bool animate)
+        {
+            _pillShown = shown;
+            _toggleGroup.interactable = shown;
+            _toggleGroup.blocksRaycasts = shown;
+            _arrowHitArea.raycastTarget = !shown;
+
+            if (_slide != null)
+            {
+                StopCoroutine(_slide);
+            }
+
+            // Hidden: slid up above the top edge and faded out; the arrow fades in.
+            float targetY = shown ? -TOGGLE_TOP : TOGGLE_HEIGHT + 10f;
+            float targetAlpha = shown ? 1f : 0f;
+            float targetArrow = shown ? 0f : ARROW_ALPHA;
+            if (!animate || !isActiveAndEnabled)
+            {
+                _toggleRect.anchoredPosition = new Vector2(0f, targetY);
+                _toggleGroup.alpha = targetAlpha;
+                _arrowGroup.alpha = targetArrow;
+                return;
+            }
+
+            _slide = StartCoroutine(Slide(targetY, targetAlpha, targetArrow));
+        }
+
+        private System.Collections.IEnumerator Slide(float targetY, float targetAlpha, float targetArrow)
+        {
+            float startY = _toggleRect.anchoredPosition.y;
+            float startAlpha = _toggleGroup.alpha;
+            float startArrow = _arrowGroup.alpha;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / PILL_SLIDE_TIME)
+            {
+                float e = Mathf.SmoothStep(0f, 1f, t);
+                _toggleRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(startY, targetY, e));
+                _toggleGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, e);
+                _arrowGroup.alpha = Mathf.Lerp(startArrow, targetArrow, e);
+                yield return null;
+            }
+            _toggleRect.anchoredPosition = new Vector2(0f, targetY);
+            _toggleGroup.alpha = targetAlpha;
+            _arrowGroup.alpha = targetArrow;
+            _slide = null;
+        }
+
+        /// <summary>Brings the PADS pill back on a tap or a downward swipe.</summary>
+        private sealed class ArrowHandle : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler
+        {
+            public TouchGuitarOverlay Overlay;
+
+            public void OnPointerClick(PointerEventData eventData) => Overlay.ShowPill();
+
+            public void OnBeginDrag(PointerEventData eventData)
+            {
+            }
+
+            public void OnDrag(PointerEventData eventData)
+            {
+                if (eventData.delta.y < 0f)
+                {
+                    Overlay.ShowPill();
+                }
+            }
         }
 
         private RectTransform NewPad(string name, Transform parent, string controlPath, Color color)

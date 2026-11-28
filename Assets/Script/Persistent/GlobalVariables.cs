@@ -47,20 +47,25 @@ namespace YARG
 
         public string CurrentVersion { get; private set; } = "v0.15";
 
+        /// <summary>YARG iOS port: the YARG release this port is based on.</summary>
+        private const string IOS_BASE_VERSION = "0.15";
+
         private float _nextLocalizationUpdate;
         private const float LOCALIZATION_UPDATE_INTERVAL = 1800f;
 
         protected override void SingletonAwake()
         {
             CurrentVersion = LoadVersion();
-#if UNITY_IOS && !UNITY_EDITOR
-            // iOS port: the CI build number, written by IosPortBuild.
+#if UNITY_IOS || YARG_MOBILE_UI
+            // iOS port: "YARG iOS Port ver 0.15 (Build N)", N being the CI build number
+            // IosPortBuild writes (left out in the editor).
+            CurrentVersion = "YARG iOS Port ver " + IOS_BASE_VERSION;
             try
             {
                 string stampPath = System.IO.Path.Combine(Application.streamingAssetsPath, "ios-build.txt");
                 if (System.IO.File.Exists(stampPath))
                 {
-                    CurrentVersion += " - iOS Build " + System.IO.File.ReadAllText(stampPath).Trim() + " - Claude Strife";
+                    CurrentVersion += $" (Build {System.IO.File.ReadAllText(stampPath).Trim()})";
                 }
             }
             catch (System.Exception)

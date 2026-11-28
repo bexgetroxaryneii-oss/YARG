@@ -84,6 +84,14 @@ namespace YARG.Menu.Persistent
         {
             base.SingletonAwake();
             EnsureTopmostCanvas();
+#if UNITY_IOS || YARG_MOBILE_UI
+            // iOS port: notifications stack in the bottom right, above the help bar.
+            if (GetComponent<VerticalLayoutGroup>() is { } group)
+            {
+                group.childAlignment = TextAnchor.LowerRight;
+                group.padding.bottom = Mathf.Max(group.padding.bottom, 70);
+            }
+#endif
         }
 
         private void Update()

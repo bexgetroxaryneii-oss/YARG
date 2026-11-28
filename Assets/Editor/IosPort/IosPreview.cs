@@ -113,6 +113,8 @@ namespace YARG.Editor.IosPort
                     return Find(arg);
                 case "canvases":
                     return Canvases();
+                case "addsongs":
+                    return AddSongs(arg);
                 default:
                     return "unknown command";
             }
@@ -294,6 +296,32 @@ namespace YARG.Editor.IosPort
                 }
             }
             return sb.ToString();
+        }
+
+        // ---- Songs ----
+
+        /// <summary>Adds a song folder (if new), saves the settings and rescans, like Scan Songs.</summary>
+        private static string AddSongs(string folder)
+        {
+            if (!Application.isPlaying)
+            {
+                return "not playing";
+            }
+            var folders = YARG.Settings.SettingsManager.Settings.SongFolders;
+            if (!folders.Contains(folder))
+            {
+                folders.Add(folder);
+                YARG.Settings.SettingsManager.SaveSettings();
+            }
+            Rescan();
+            return "scanning " + string.Join(", ", folders);
+        }
+
+        private static async void Rescan()
+        {
+            using var context = new YARG.LoadingContext();
+            await YARG.Song.SongContainer.RunRefresh(false, context);
+            UnityEngine.Debug.Log($"[iOS preview] Scan done: {YARG.Song.SongContainer.Count} songs");
         }
 
         // ---- Inspecting the UI ----
