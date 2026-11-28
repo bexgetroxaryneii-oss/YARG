@@ -107,6 +107,14 @@ namespace YARG.Editor.IosPort
                 case "tap":
                     var xy = arg.Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     return Tap(xy[0], xy[1]);
+                case "drag":
+                    var d = arg.Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    return Drag(d[0], d[1], d[2], d[3]);
+                case "inputs":
+                    return string.Join(Environment.NewLine, UnityEngine.InputSystem.InputSystem.devices.Select(dev =>
+                        $"{dev.displayName} [{dev.layout}] native={dev.native} enabled={dev.enabled} id={dev.deviceId}"));
+                case "comps":
+                    return Components(arg);
                 case "dump":
                     return Dump(arg);
                 case "find":
@@ -351,6 +359,26 @@ namespace YARG.Editor.IosPort
             return sb.Length == 0 ? "nothing named " + namePart : sb.ToString();
         }
 
+        private static string Components(string namePart)
+        {
+            var sb = new StringBuilder();
+            foreach (var r in Resources.FindObjectsOfTypeAll<RectTransform>())
+            {
+                if (r.gameObject.scene.IsValid() && r.name.IndexOf(namePart, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    sb.AppendLine(GetPath(r) + ": " + string.Join(", ", r.GetComponents<Component>().Select(c =>
+                        c is UnityEngine.UI.Graphic g ? $"{c.GetType().Name}(a={g.color.a:0.00})" : c.GetType().Name)));
+                    foreach (Transform child in r)
+                    {
+                        sb.AppendLine("   - " + child.name + ": " + string.Join(", ", child.GetComponents<Component>().Select(c =>
+                            c is UnityEngine.UI.Graphic g ? $"{c.GetType().Name}(a={g.color.a:0.00})" : c.GetType().Name)) +
+                            (child is RectTransform cr ? $" aMin={cr.anchorMin} aMax={cr.anchorMax}" : ""));
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
         private static string Canvases()
         {
             var sb = new StringBuilder($"Screen {Screen.width}x{Screen.height} safeArea {Screen.safeArea}" + Environment.NewLine);
@@ -410,6 +438,46 @@ namespace YARG.Editor.IosPort
                 ExecuteEvents.Execute(click, data, ExecuteEvents.pointerClickHandler);
             }
             return $"tapped {GetPath(target.transform)} (down: {(down ? down.name : "-")}, click: {(click ? click.name : "-")})";
+        }
+
+        /// <summary>Drags from one point to another (game pixels from the top left), in steps.</summary>
+        private static string Drag(float x0, float y0, float x1, float y1)
+        {
+            if (!Application.isPlaying || EventSystem.current == null)
+            {
+                return "not playing";
+            }
+            var data = new PointerEventData(EventSystem.current)
+            {
+                position = new Vector2(x0, Screen.height - y0),
+                pressPosition = new Vector2(x0, Screen.height - y0),
+                button = PointerEventData.InputButton.Left,
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(data, hits);
+            if (hits.Count == 0)
+            {
+                return "nothing to drag";
+            }
+            var target = hits[0].gameObject;
+            data.pointerPressRaycast = hits[0];
+            var handler = ExecuteEvents.GetEventHandler<IDragHandler>(target);
+            if (handler == null)
+            {
+                return $"no drag handler above {GetPath(target.transform)}";
+            }
+            ExecuteEvents.Execute(handler, data, ExecuteEvents.initializePotentialDrag);
+            ExecuteEvents.Execute(handler, data, ExecuteEvents.beginDragHandler);
+            const int steps = 10;
+            for (int i = 1; i <= steps; i++)
+            {
+                var next = new Vector2(Mathf.Lerp(x0, x1, i / (float) steps), Screen.height - Mathf.Lerp(y0, y1, i / (float) steps));
+                data.delta = next - data.position;
+                data.position = next;
+                ExecuteEvents.Execute(handler, data, ExecuteEvents.dragHandler);
+            }
+            ExecuteEvents.Execute(handler, data, ExecuteEvents.endDragHandler);
+            return $"dragged {GetPath(handler.transform)}";
         }
 
         private static string GetPath(Transform t)

@@ -271,15 +271,31 @@ namespace YARG.Menu.ProfileList
                     continue;
                 }
 
+#if UNITY_IOS || YARG_MOBILE_UI
+                // iOS port: the raw touch screen and mouse are not controllers (the touch
+                // controls are a virtual gamepad, listed by name below).
+                if (controller is UnityEngine.InputSystem.Touchscreen || controller is UnityEngine.InputSystem.Mouse)
+                {
+                    continue;
+                }
+#endif
+
                 var existingUser = PlayerContainer.GetControllerUser(controller);
                 if (existingUser == player)
                 {
                     continue;
                 }
 
+                string deviceName = controller.displayName;
+#if UNITY_IOS || YARG_MOBILE_UI
+                if (controller is UnityEngine.InputSystem.Gamepad && !controller.native)
+                {
+                    deviceName = "Touch Controls (on-screen)";
+                }
+#endif
                 var text = (existingUser is null) ?
-                    controller.displayName :
-                    Localize.KeyFormat("Menu.ProfileList.StealDevice", controller.displayName, existingUser.Profile.Name);
+                    deviceName :
+                    Localize.KeyFormat("Menu.ProfileList.StealDevice", deviceName, existingUser.Profile.Name);
 
                 // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN

@@ -207,8 +207,74 @@ namespace YARG.Menu
                 if (state.Known.Add(rect))
                 {
                     state.Fitted.Add((rect, rect.anchorMin, rect.anchorMax));
+                    AddSideFill(rect);
                 }
             }
+        }
+
+        private const string SIDE_FILL_NAME = "[Safe Area Side Fill]";
+
+        /// <summary>
+        /// A full-width opaque panel (the settings menu, say) pulled into the safe area would
+        /// leave the screen edges see-through, showing the menu behind it. Black strips beside the
+        /// panel fill the edges outside it.
+        /// </summary>
+        private static void AddSideFill(RectTransform rect)
+        {
+            if (rect.anchorMin.x > 0f || rect.anchorMax.x < 1f || rect.Find(SIDE_FILL_NAME) != null)
+            {
+                return;
+            }
+
+            var panel = OpaqueGraphic(rect);
+            if (panel == null)
+            {
+                foreach (Transform child in rect)
+                {
+                    if (child is RectTransform c && c.anchorMin == Vector2.zero && c.anchorMax == Vector2.one &&
+                        (panel = OpaqueGraphic(c)) != null)
+                    {
+                        break;
+                    }
+                }
+            }
+            if (panel == null)
+            {
+                return;
+            }
+
+            // Black: a panel's own colour is often white tinting a dark sprite.
+            var color = Color.black;
+            var fill = new GameObject(SIDE_FILL_NAME, typeof(RectTransform));
+            var fillRect = (RectTransform) fill.transform;
+            fillRect.SetParent(rect, false);
+            fillRect.SetAsFirstSibling();
+            fill.AddComponent<LayoutElement>().ignoreLayout = true;
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
+
+            // Left and right of the panel, far enough out to reach the screen edges.
+            for (int side = 0; side < 2; side++)
+            {
+                var strip = new GameObject(side == 0 ? "Left" : "Right", typeof(RectTransform));
+                var stripRect = (RectTransform) strip.transform;
+                stripRect.SetParent(fillRect, false);
+                stripRect.anchorMin = new Vector2(side, 0f);
+                stripRect.anchorMax = new Vector2(side, 1f);
+                stripRect.pivot = new Vector2(1 - side, 0.5f);
+                stripRect.sizeDelta = new Vector2(1000f, 0f);
+                stripRect.anchoredPosition = Vector2.zero;
+                var image = strip.AddComponent<Image>();
+                image.color = color;
+                image.raycastTarget = false;
+            }
+        }
+
+        private static Graphic OpaqueGraphic(RectTransform rect)
+        {
+            var graphic = rect.GetComponent<Graphic>();
+            return graphic != null && graphic.enabled && graphic.color.a >= 0.9f ? graphic : null;
         }
 
         private static bool IsFullScreen(RectTransform rect)
