@@ -29,6 +29,10 @@ jobs:
           submodules: recursive
           lfs: true
 
+      - name: Build number
+        # Continues the numbering from the old fork (whose last build was 27).
+        run: echo "BUILD_NUMBER=$(( ${{ github.run_number }} + 25 ))" >> "$GITHUB_ENV"
+
       - name: Native libraries (BASS, yarg_audio, STB)
         run: ios-port/build-natives.sh
 
@@ -94,7 +98,7 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          YARG_IOS_BUILD_NUMBER: ${{ github.run_number }}
+          YARG_IOS_BUILD_NUMBER: ${{ env.BUILD_NUMBER }}
         with:
           targetPlatform: iOS
           buildMethod: YARG.Editor.IosPort.IosPortBuild.Build
@@ -114,7 +118,7 @@ jobs:
           app=$(find "$RUNNER_TEMP/YARG.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
-          name="YARG-Mobile-run${{ github.run_number }}-unsigned.ipa"
+          name="YARG-Mobile-build${BUILD_NUMBER}-unsigned.ipa"
           (cd "$RUNNER_TEMP/ipa" && zip -qr -y "$GITHUB_WORKSPACE/$name" Payload)
           echo "IPA=$name" >> "$GITHUB_ENV"
           {
@@ -125,7 +129,7 @@ jobs:
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
         with:
-          name: YARG-Mobile-ipa-run${{ github.run_number }}
+          name: YARG-Mobile-ipa-build${{ env.BUILD_NUMBER }}
           path: ${{ env.IPA }}
           retention-days: 30
 
@@ -137,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          n=${{ github.run_number }}
+          n=$BUILD_NUMBER
           cp "$IPA" YARG-Mobile.ipa
           notes="$(git log -1 --format=%B | grep -v '^Co-Authored-By' || true)"
           gh release create "ios-build-$n" YARG-Mobile.ipa             --repo "${{ github.repository }}" --target "${{ github.sha }}"             --title "iOS Build $n - Claude Strife" --notes "$notes" --latest
@@ -148,7 +152,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: YARG-Mobile-logs-run${{ github.run_number }}
+          name: YARG-Mobile-logs-build${{ env.BUILD_NUMBER }}
           path: |
             build/**/*.log
             ~/Library/Logs/Unity/*.log
