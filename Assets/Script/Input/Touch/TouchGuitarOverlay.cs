@@ -58,6 +58,7 @@ namespace YARG.Input.Touch
             canvas.sortingOrder = SORTING_ORDER;
 
             var scaler = gameObject.AddComponent<CanvasScaler>();
+            _scaler = scaler;
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 1f;
@@ -109,6 +110,18 @@ namespace YARG.Input.Touch
             {
                 _gameManager = FindAnyObjectByType<YARG.Gameplay.GameManager>();
             }
+            // Portrait: sized by the screen's width (by its height, the buttons would be huge).
+            if (_scaler != null)
+            {
+                bool portrait = Screen.height > Screen.width;
+                var reference = portrait ? new Vector2(1080, 1920) : new Vector2(1920, 1080);
+                if (_scaler.referenceResolution != reference)
+                {
+                    _scaler.referenceResolution = reference;
+                    _scaler.matchWidthOrHeight = portrait ? 0f : 1f;
+                }
+            }
+
             bool showPause = _gameManager != null && _gameManager.IsSongStarted && !_gameManager.Paused;
             if (_pauseButton.activeSelf != showPause)
             {
@@ -117,6 +130,7 @@ namespace YARG.Input.Touch
         }
 
         private GameObject _pauseButton;
+        private CanvasScaler _scaler;
         private TouchTapLanes _tapLanes;
         private YARG.Gameplay.GameManager _gameManager;
 

@@ -733,6 +733,18 @@ internal static class Hud
 			float safeLeft = Screen.safeArea.xMin * num3;
 			val8 = new Vector2(safeLeft + Mathf.Max(20f, (room - safeLeft - panelWidth * scale) / 2f) + _panelSwing, 30f + panelHeight * scale);
 		}
+		if (Screen.height > Screen.width)
+		{
+			// iOS port, portrait: the panel (song card, stars, Overdrive, score) sits at the top
+			// left under the status line, the pause button beside it on the right.
+			float canvasWidth = Screen.width * num3;
+			float top = (Screen.safeArea.yMax) * num3 - PORTRAIT_TOP_GAP;
+			float safeLeft = Screen.safeArea.xMin * num3;
+			float scale = Mathf.Clamp((canvasWidth - safeLeft - PORTRAIT_SIDE * 2f) * PORTRAIT_PANEL_SHARE / 620f, 0.3f, 1.2f);
+			val7 = new Vector3(scale, scale, 1f);
+			((Transform)_left).localScale = val7;
+			val8 = new Vector2(safeLeft + PORTRAIT_SIDE + _panelSwing, top);
+		}
 		if (_left.anchoredPosition != val8)
 		{
 			_left.anchoredPosition = val8;
@@ -1100,6 +1112,9 @@ internal static class Hud
 	private static float _badgeSize;
 	private static float _footLeft = float.NaN;
 	private static float _panelSwing;
+	private const float PORTRAIT_TOP_GAP = 90f;
+	private const float PORTRAIT_SIDE = 30f;
+	private const float PORTRAIT_PANEL_SHARE = 0.72f;
 	private static float _introSwing;
 	private static float _highwayShownAt = float.NaN;
 	private static bool _highwaySettled;

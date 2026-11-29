@@ -54,6 +54,7 @@ namespace YARG.Menu
         /// </summary>
         private void UpdateOrientationTweaks()
         {
+            FitHelpButtons();
             int portrait = IsPortrait ? 1 : 0;
             if (portrait == _tweakedFor)
             {
@@ -76,10 +77,7 @@ namespace YARG.Menu
             if (helpBar != null && helpBar.transform is RectTransform bar)
             {
                 bar.sizeDelta = new Vector2(bar.sizeDelta.x, p ? HELP_BAR_PORTRAIT : HELP_BAR_LANDSCAPE);
-                if (bar.Find("Button Container") is { } buttons)
-                {
-                    buttons.localScale = Vector3.one * (p ? HELP_BUTTONS_PORTRAIT_SCALE : 1f);
-                }
+
                 if (bar.Find("Music Player") is RectTransform player)
                 {
                     _playerLayout ??= (player.anchorMin, player.anchorMax, player.pivot, player.sizeDelta, player.anchoredPosition);
@@ -108,6 +106,31 @@ namespace YARG.Menu
                         player.localScale = Vector3.one;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// The help bar's buttons: larger in portrait, but never wider than the bar (menus show
+        /// different buttons, so this is checked every frame).
+        /// </summary>
+        private static void FitHelpButtons()
+        {
+            var helpBar = YARG.Menu.Persistent.HelpBar.Instance;
+            if (helpBar == null || helpBar.transform is not RectTransform bar ||
+                bar.Find("Button Container") is not RectTransform buttons)
+            {
+                return;
+            }
+            float scale = 1f;
+            if (IsPortrait)
+            {
+                float width = LayoutUtility.GetPreferredWidth(buttons);
+                float room = bar.rect.width - 60f;
+                scale = width > 1f ? Mathf.Min(HELP_BUTTONS_PORTRAIT_SCALE, room / width) : HELP_BUTTONS_PORTRAIT_SCALE;
+            }
+            if (!Mathf.Approximately(buttons.localScale.x, scale))
+            {
+                buttons.localScale = Vector3.one * scale;
             }
         }
 
@@ -260,6 +283,7 @@ namespace YARG.Menu
 
                 CollectFitted((RectTransform) canvas.transform, state, 0);
                 _canvases.Add(canvas, state);
+                PortraitLayouts.Attach(canvas);
                 Apply(state, Screen.safeArea);
             }
         }

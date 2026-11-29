@@ -42,9 +42,9 @@ namespace YARG.Editor.IosPort
             }
             PlayerSettings.SetScriptingDefineSymbols(target, defines);
 
-            // A rhythm game is played sideways; never leave a pixel of the screen unused.
+            // Landscape and portrait; OrientationRules keeps the large menus landscape at runtime.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
-            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortrait = true;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;

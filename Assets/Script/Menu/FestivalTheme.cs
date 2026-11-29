@@ -60,6 +60,7 @@ namespace YARG.Menu
                 {
                     RestoreLogos();
                     RemoveBackground();
+                    ShowStartup(false);
                 }
                 _nextScan = 0f;
             }
@@ -73,6 +74,7 @@ namespace YARG.Menu
             SwapLogos();
             CentreLogosInPortrait();
             UpdateBackground();
+            UpdateStartupScreen();
         }
 
         // ---- Logo ----
@@ -222,6 +224,69 @@ namespace YARG.Menu
                 }
             }
             _swappedLogos.Clear();
+        }
+
+        // ---- Portrait loading screen ----
+
+        private static Texture2D _startupTexture;
+        private GameObject _startup;
+
+        /// <summary>
+        /// Portrait: the loading screen shows the Festival stage picture (with its logo) full
+        /// screen instead of the splash logo; the loading text stays on top.
+        /// </summary>
+        private void UpdateStartupScreen()
+        {
+            var screen = LoadingScreen.Instance;
+            if (screen == null || !screen.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+            bool portrait = IosMenuLayout.IsPortrait;
+            if (portrait && _startup == null)
+            {
+                _startupTexture ??= Resources.Load<Texture2D>("Festival/startup_portrait");
+                if (_startupTexture == null)
+                {
+                    return;
+                }
+                _startup = new GameObject("Festival Startup", typeof(RectTransform)) { layer = screen.gameObject.layer };
+                var rect = (RectTransform) _startup.transform;
+                rect.SetParent(screen.transform, false);
+                rect.SetAsFirstSibling();
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(1080f, 1920f);
+                var raw = _startup.AddComponent<RawImage>();
+                raw.texture = _startupTexture;
+                raw.raycastTarget = false;
+            }
+            if (_startup != null && screen.transform.parent is RectTransform screenArea)
+            {
+                // The loading panel is a wide 16:9 box; the picture covers the screen instead.
+                var area = screenArea.rect.size;
+                float scale = Mathf.Max(area.x / _startupTexture.width, area.y / _startupTexture.height);
+                ((RectTransform) _startup.transform).sizeDelta =
+                    new Vector2(_startupTexture.width * scale, _startupTexture.height * scale);
+            }
+            ShowStartup(portrait);
+        }
+
+        private void ShowStartup(bool show)
+        {
+            if (_startup == null)
+            {
+                return;
+            }
+            _startup.SetActive(show);
+            // The picture has the logo in it: the splash logo is hidden while it shows.
+            foreach (var (original, replacement) in _swappedLogos)
+            {
+                if (original != null && replacement != null && original.transform.Find("Version") == null &&
+                    original.GetComponentInParent<LoadingScreen>(true) != null)
+                {
+                    replacement.SetActive(!show);
+                }
+            }
         }
 
         // ---- Menu background ----

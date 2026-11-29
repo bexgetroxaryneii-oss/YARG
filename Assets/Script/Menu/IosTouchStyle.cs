@@ -212,15 +212,23 @@ namespace YARG.Menu
         /// <summary>Lays the main menu out for the current orientation whenever it changes.</summary>
         private sealed class MainMenuOrientation : MonoBehaviour
         {
-            private int _laidOut = -1;
+            private Vector2 _laidOutFor = new(-1f, -1f);
 
             private void LateUpdate()
             {
-                int portrait = IosMenuLayout.IsPortrait ? 1 : 0;
-                if (portrait != _laidOut)
+                // Redone when the phone turns and when the canvas size settles (starting up in
+                // portrait, the canvas is still its landscape size for the first frames).
+                var canvas = GetComponentInParent<Canvas>();
+                var size = canvas != null && canvas.rootCanvas.transform is RectTransform rect ? rect.rect.size : Vector2.zero;
+                size = new Vector2(Mathf.Round(size.x), Mathf.Round(size.y));
+                if (IosMenuLayout.IsPortrait != (size.y > size.x))
                 {
-                    _laidOut = portrait;
-                    LayoutMainMenu(transform, portrait == 1);
+                    return; // The canvas has not caught up with the screen yet.
+                }
+                if (size != _laidOutFor)
+                {
+                    _laidOutFor = size;
+                    LayoutMainMenu(transform, IosMenuLayout.IsPortrait);
                 }
             }
         }

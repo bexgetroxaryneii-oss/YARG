@@ -786,6 +786,23 @@ internal static class Stage
 		var centre = _logoPos;
 		float width = _logoWidth;
 
+		// Portrait: a faint backdrop in the middle of the screen, above the highway.
+		bool portrait = Screen.height > Screen.width;
+		if (portrait && canvas != null)
+		{
+			centre = new Vector2(canvas.rect.width / 2f, canvas.rect.height * PORTRAIT_LOGO_Y);
+			width = canvas.rect.width * PORTRAIT_LOGO_WIDTH;
+			_logoPos = centre;
+			_logoWidth = width;
+		}
+		foreach (var image in new[] { _haze, _logo })
+		{
+			var group = ((Component)image).GetComponent<CanvasGroup>() ?? ((Component)image).gameObject.AddComponent<CanvasGroup>();
+			group.alpha = portrait ? PORTRAIT_LOGO_ALPHA : 1f;
+			group.blocksRaycasts = false;
+			group.interactable = false;
+		}
+
 		foreach (var image in new[] { _haze, _logo })
 		{
 			((Graphic)image).rectTransform.anchoredPosition = centre;
@@ -795,6 +812,9 @@ internal static class Stage
 	}
 
 	private const float LOGO_HOLD = 0f;
+	private const float PORTRAIT_LOGO_Y = 0.6f;
+	private const float PORTRAIT_LOGO_WIDTH = 0.8f;
+	private const float PORTRAIT_LOGO_ALPHA = 0.22f;
 	private const float LOGO_GLIDE = 0.3f;
 	private static Vector2 _logoPos;
 	private static float _logoWidth;

@@ -79,6 +79,9 @@ namespace YARG.Menu
             }
         }
 
+        /// <summary>The menu on top of the stack (<see cref="Menu.None"/> when there is none).</summary>
+        public Menu CurrentMenu => _openMenus.TryPeek(out var top) ? top : Menu.None;
+
         public MenuObject PushMenu(Menu menu, bool setActiveImmediate = true)
         {
             bool hideOther;

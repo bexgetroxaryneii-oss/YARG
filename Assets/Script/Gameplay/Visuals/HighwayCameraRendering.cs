@@ -32,6 +32,9 @@ namespace YARG.Gameplay.Visuals
         //1.0f = no padding (full width), 0.9f means 90% of full width
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
 
+        // YARG iOS port: in portrait the single highway spans this much of the screen's width.
+        private const float PORTRAIT_LANE_WIDTH_PERCENT = 0.92f;
+
         [SerializeField]
         private RawImage _highwaysOutput;
 
@@ -232,6 +235,12 @@ namespace YARG.Gameplay.Visuals
                     ? Math.Min(Screen.width, trackWidth)
                     // For multiple lanes, cap to a percentage of screen width and the scale factor to ensure padding
                     : Math.Min(Screen.width * MAX_LANE_SCREEN_WIDTH_PERCENT, (float)Screen.width / HighwayCount() * MULTI_LANE_SCALE_FACTOR);
+
+                // YARG iOS port: a phone held upright gives the single highway the screen's width.
+                if (HighwayCount() == 1 && Screen.height > Screen.width)
+                {
+                    targetScreenWidth = Screen.width * PORTRAIT_LANE_WIDTH_PERCENT;
+                }
 
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenWidth = Math.Min(Screen.width, targetScreenWidth * _scaleMultiplier);
