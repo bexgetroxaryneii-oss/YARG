@@ -56,6 +56,31 @@ namespace YARG.Gameplay.Visuals
 
         private readonly float[] _curveFactors = new float[MAX_MATRICES];
         private readonly float[] _zeroFadePositions = new float[MAX_MATRICES];
+        private readonly Matrix4x4[] _camProjMatricesCpu = new Matrix4x4[MAX_MATRICES];
+
+        /// <summary>
+        /// iOS port (touch lanes): where a world point on a highway appears on screen, using
+        /// the highway's own projection (the track cameras' matrices are replaced when the
+        /// highways are tiled). The highway curve is ignored, which only matters far up the
+        /// track. Returns false if the camera is not a highway camera.
+        /// </summary>
+        public bool TryWorldToScreen(Camera camera, Vector3 world, out Vector2 screen)
+        {
+            screen = default;
+            int index = _cameras.IndexOf(camera);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var clip = _camProjMatricesCpu[index] * (_camViewMatrices[index] * new Vector4(world.x, world.y, world.z, 1f));
+            if (Mathf.Abs(clip.w) < 1e-6f)
+            {
+                return false;
+            }
+            screen = new Vector2((clip.x / clip.w + 1f) * 0.5f * Screen.width, (clip.y / clip.w + 1f) * 0.5f * Screen.height);
+            return true;
+        }
         private readonly float[] _fadeSize = new float[MAX_MATRICES];
         private readonly float[] _fadeParams = new float[MAX_MATRICES * 2];
         private readonly Matrix4x4[] _camViewMatrices = new Matrix4x4[MAX_MATRICES];
@@ -478,6 +503,7 @@ namespace YARG.Gameplay.Visuals
                         highwayIndex, HighwayCount(), _laneScales[i], horizontalOffsetNdc);
                     highwayIndex++;
                 }
+                _camProjMatricesCpu[i] = projMatrix;
                 _camProjMatrices[i] = GL.GetGPUProjectionMatrix(projMatrix, SystemInfo.graphicsUVStartsAtTop);
                 Shader.SetGlobalMatrixArray(YargHighwayCamProjMatricesID, _camProjMatrices);
             }

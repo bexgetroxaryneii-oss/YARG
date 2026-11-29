@@ -2280,6 +2280,10 @@
                 "Name": "Menu Size",
                 "Description": "Makes menu text and buttons bigger for easier touching (percent of normal size)."
             },
+            "FestivalTheme": {
+                "Name": "Festival Theme",
+                "Description": "The YARG FESTIVAL look: the Festival logo, the purple and gold stage behind the menus, and Overdrive (Star Power) at any amount. From the Festival Skin mod by Claude Strife - X."
+            },
             "TouchTapMode": {
                 "Name": "Touch Tap Mode",
                 "Description": "Play five-fret guitar on the screen: touch the lower half of the highway, no strumming. Hold a chord's lowest fret and tap any higher one to play the whole chord; holding counts for one repeat. Touch off the highway for Star Power."

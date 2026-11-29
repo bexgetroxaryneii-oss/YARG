@@ -115,6 +115,13 @@ namespace YARG.Editor.IosPort
                         $"{dev.displayName} [{dev.layout}] native={dev.native} enabled={dev.enabled} id={dev.deviceId}"));
                 case "comps":
                     return Components(arg);
+                case "geometry":
+                    YARG.Input.Touch.TouchTapLanes.LogGeometry = true;
+                    return "will log on the next touch";
+                case "fingers":
+                    return Fingers(arg);
+                case "log":
+                    return LogTail(arg);
                 case "dump":
                     return Dump(arg);
                 case "find":
@@ -478,6 +485,41 @@ namespace YARG.Editor.IosPort
             }
             ExecuteEvents.Execute(handler, data, ExecuteEvents.endDragHandler);
             return $"dragged {GetPath(handler.transform)}";
+        }
+
+        /// <summary>"fingers x,y x,y ..." (game pixels from the top left); no points lifts them all.</summary>
+        private static string Fingers(string arg)
+        {
+            var fingers = YARG.Input.Touch.TouchTapLanes.Injected;
+            fingers.Clear();
+            int id = 1000;
+            foreach (var point in arg.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var xy = point.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                fingers[id++] = new Vector2(xy[0], Screen.height - xy[1]);
+            }
+            return $"{fingers.Count} test finger(s) down";
+        }
+
+        /// <summary>The last log lines containing a text.</summary>
+        private static string LogTail(string contains)
+        {
+            string path = Path.Combine(Folder, "..", "unity-editor.log");
+            var lines = new List<string>();
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream))
+            {
+                stream.Seek(Math.Max(0, stream.Length - 400000), SeekOrigin.Begin);
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    if (line.Contains(contains))
+                    {
+                        lines.Add(line);
+                    }
+                }
+            }
+            return string.Join(Environment.NewLine, lines.Skip(Math.Max(0, lines.Count - 15)));
         }
 
         private static string GetPath(Transform t)

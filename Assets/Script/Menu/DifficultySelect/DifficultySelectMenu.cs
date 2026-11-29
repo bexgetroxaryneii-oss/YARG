@@ -407,7 +407,8 @@ namespace YARG.Menu.DifficultySelect
                 });
 
                 var instrumentItem = CreateItem(LocalizeHeader("Instrument"),
-                    GetInstrumentDisplayName(player.Profile.CurrentInstrument, player.Profile.GameMode),
+                    GetInstrumentDisplayName(IsPadPick ? Instrument.FiveFretGuitar : player.Profile.CurrentInstrument,
+                        player.Profile.GameMode),
                     _lastMenuState == State.Instrument, _ringsItemPrefab, () =>
                 {
                     _menuState = State.Instrument;
@@ -471,7 +472,7 @@ namespace YARG.Menu.DifficultySelect
                 }
 
                 CreateItem(LocalizeHeader("Difficulty"),
-                    player.Profile.CurrentDifficulty.ToLocalizedName(),
+                    IsPadPick ? PAD_NAME : player.Profile.CurrentDifficulty.ToLocalizedName(),
                     _lastMenuState == State.Difficulty, () =>
                 {
                     _menuState = State.Difficulty;
@@ -589,13 +590,24 @@ namespace YARG.Menu.DifficultySelect
         {
             var song = GlobalVariables.State.CurrentSong;
 
-            foreach (var instrument in _possibleInstruments)
+            bool padMerge = PadMerge;
+            foreach (var listedInstrument in _possibleInstruments)
             {
+                if (padMerge && listedInstrument == PAD_INSTRUMENT)
+                {
+                    continue; // Listed as Guitar's Pad difficulty instead.
+                }
+
+                // Picking Guitar while on Pad stays on Pad (the difficulty menu switches back).
+                var instrument = padMerge && listedInstrument == Instrument.FiveFretGuitar &&
+                    CurrentPlayer.Profile.CurrentInstrument == PAD_INSTRUMENT
+                        ? PAD_INSTRUMENT
+                        : listedInstrument;
                 bool selected = CurrentPlayer.Profile.CurrentInstrument == instrument;
                 // Instrument name with its charted tier on a smaller, dimmed
                 // second line (mirroring the header text style).
-                string label = GetInstrumentDisplayName(instrument, CurrentPlayer.Profile.GameMode)
-                    + $"\n<size=18><color=#FFFFFF80>{GetTierLabel(GetTierValues(song, instrument))}</color></size>";
+                string label = GetInstrumentDisplayName(listedInstrument, CurrentPlayer.Profile.GameMode)
+                    + $"\n<size=18><color=#FFFFFF80>{GetTierLabel(GetTierValues(song, listedInstrument))}</color></size>";
 
                 CreateItem(label, selected, () =>
                 {
@@ -627,6 +639,12 @@ namespace YARG.Menu.DifficultySelect
 
         private void CreateDifficultyMenu()
         {
+            if (PadMerge && CurrentPlayer.Profile.CurrentInstrument is Instrument.FiveFretGuitar or PAD_INSTRUMENT)
+            {
+                CreatePadDifficultyMenu();
+                return;
+            }
+
             foreach (var difficulty in _possibleDifficulties)
             {
                 bool selected = CurrentPlayer.Profile.CurrentDifficulty == difficulty;
@@ -640,6 +658,84 @@ namespace YARG.Menu.DifficultySelect
                     UpdateForPlayer();
                 });
             }
+        }
+
+        // ---- Pad difficulty (Fortnite Festival style pad charts) ----
+        // Ported from the Festival Skin mod by Claude Strife. The Festival Chart Recorder puts a
+        // song's pad chart in the co-op guitar slot; when a song has both, it is offered as a
+        // "Pad" difficulty of Guitar (listed under Expert) instead of a separate instrument.
+
+        private const Instrument PAD_INSTRUMENT = Instrument.FiveFretCoopGuitar;
+        private const string PAD_NAME = "Pad";
+
+        /// <summary>The songs have a guitar part and a pad chart (an Expert co-op guitar part).</summary>
+        private bool PadMerge =>
+            _possibleInstruments.Contains(Instrument.FiveFretGuitar) &&
+            _possibleInstruments.Contains(PAD_INSTRUMENT) &&
+            EverySongHas(PAD_INSTRUMENT, Difficulty.Expert);
+
+        /// <summary>The current player is playing the pad chart, shown as Guitar - Pad.</summary>
+        private bool IsPadPick => CurrentPlayer.Profile.CurrentInstrument == PAD_INSTRUMENT && PadMerge;
+
+        private bool EverySongHas(Instrument instrument, Difficulty difficulty)
+        {
+            if (_songList == null || _songList.Count == 0)
+            {
+                return false;
+            }
+            foreach (var song in _songList)
+            {
+                if (!HasPlayableDifficulty(song, instrument, difficulty))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void CreatePadDifficultyMenu()
+        {
+            var profile = CurrentPlayer.Profile;
+            bool onPad = profile.CurrentInstrument == PAD_INSTRUMENT;
+
+            foreach (Difficulty difficulty in System.Enum.GetValues(typeof(Difficulty)))
+            {
+                if (!EverySongHas(Instrument.FiveFretGuitar, difficulty))
+                {
+                    continue;
+                }
+
+                var pick = difficulty;
+                CreateItem(pick.ToLocalizedName(), !onPad && profile.CurrentDifficulty == pick,
+                    () => ChoosePadOrGuitar(Instrument.FiveFretGuitar, pick));
+            }
+
+            CreateItem(PAD_NAME, onPad, () => ChoosePadOrGuitar(PAD_INSTRUMENT, null));
+        }
+
+        private void ChoosePadOrGuitar(Instrument instrument, Difficulty? difficulty)
+        {
+            var profile = CurrentPlayer.Profile;
+            bool changed = profile.CurrentInstrument != instrument;
+            var preferred = profile.PreferredInstrument;
+            profile.CurrentInstrument = instrument;
+            if (instrument != preferred && _possibleInstruments.Contains(preferred))
+            {
+                profile.PreferredInstrument = instrument;
+            }
+            if (changed)
+            {
+                FiltersMenu.ResetIntensityFiltersForProfile(profile);
+            }
+            if (difficulty.HasValue)
+            {
+                profile.CurrentDifficulty = profile.DifficultyFallback = difficulty.Value;
+            }
+
+            UpdatePossibleDifficulties();
+            UpdatePossibleModifiers();
+            _menuState = State.Main;
+            UpdateForPlayer();
         }
 
         // Intermediate menu grouping the Modifiers and Accessibility sub-menus,

@@ -74,8 +74,7 @@ namespace YARG.Input.Touch
 
             // Tap mode: invisible lanes over the highway (the pads above stay hidden then).
             _tapLanes = gameObject.AddComponent<TouchTapLanes>();
-            _tapLanes.SetBlockers((RectTransform) _pauseButton.transform, _toggleRect,
-                (RectTransform) transform.Find("Pads Arrow"));
+            _tapLanes.SetSurface((RectTransform) transform);
 
             // Show the PADS pill for a moment at launch, then tuck it away behind the arrow.
             _collapseAt = Time.unscaledTime + PILL_FIRST_SHOW;

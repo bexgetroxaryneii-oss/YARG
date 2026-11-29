@@ -182,6 +182,7 @@ namespace YARG.Settings
                 new HeaderMetadata("Display"),
 #if UNITY_IOS || YARG_MOBILE_UI
                 nameof(Settings.MenuSize),
+                nameof(Settings.FestivalTheme),
                 nameof(Settings.WifiRemote),
                 nameof(Settings.TouchTapMode),
                 nameof(Settings.TouchAutoStarPower),

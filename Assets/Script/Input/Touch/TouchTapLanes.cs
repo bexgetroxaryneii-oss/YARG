@@ -54,10 +54,10 @@ namespace YARG.Input.Touch
         private int _lastOutput;
         private int _autoRepeats;
         private bool _openPulse;
+        private GuitarNote _openNote;
         private int _starPowerPulse;
         private GameManager _gameManager;
         private FiveFretGuitarPlayer _player;
-        private RectTransform[] _blockers = System.Array.Empty<RectTransform>();
 
         public static bool Enabled =>
             SettingsManager.SettingContainer.IsInitialized && SettingsManager.Settings.TouchTapMode.Value;
@@ -77,8 +77,70 @@ namespace YARG.Input.Touch
             return controllers.Count > 0 && controllers.All(d => d is Gamepad && !d.native);
         }
 
-        /// <summary>UI the lanes must not take touches from (the pause button, the PADS pill).</summary>
-        public void SetBlockers(params RectTransform[] blockers) => _blockers = blockers;
+        private TapSurface _surface;
+        private bool _reportedSearch;
+        private YARG.Gameplay.Visuals.HighwayCameraRendering _highways;
+
+        /// <summary>
+        /// Test fingers (editor preview): pointer id to screen position, added to the real
+        /// touches. Lets several fingers be tried without a multi-touch screen.
+        /// </summary>
+        public static readonly Dictionary<int, Vector2> Injected = new();
+
+        /// <summary>Editor preview: log the projected highway once.</summary>
+        public static bool LogGeometry;
+
+        /// <summary>
+        /// The touch area: a full-screen invisible UI element behind the overlay's buttons
+        /// (so the pause button and the PADS pill still take their own taps). Touches come
+        /// through the UI event system, one pointer per finger.
+        /// </summary>
+        public void SetSurface(RectTransform parent)
+        {
+            var go = new GameObject("Tap Surface", typeof(RectTransform));
+            var rect = (RectTransform) go.transform;
+            rect.SetParent(parent, false);
+            rect.SetAsFirstSibling();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var image = go.AddComponent<UnityEngine.UI.Image>();
+            image.color = Color.clear;
+            _surface = go.AddComponent<TapSurface>();
+            go.SetActive(false);
+        }
+
+        /// <summary>Where each finger on the tap surface is (pointer id to screen position).</summary>
+        private sealed class TapSurface : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler,
+            UnityEngine.EventSystems.IPointerUpHandler, UnityEngine.EventSystems.IDragHandler,
+            UnityEngine.EventSystems.IBeginDragHandler
+        {
+            private readonly Dictionary<int, Vector2> _pointers = new();
+            private readonly List<(int, Vector2)> _snapshot = new();
+
+            public List<(int, Vector2)> Pointers
+            {
+                get
+                {
+                    _snapshot.Clear();
+                    foreach (var pair in _pointers)
+                    {
+                        _snapshot.Add((pair.Key, pair.Value));
+                    }
+                    foreach (var pair in Injected)
+                    {
+                        _snapshot.Add((pair.Key, pair.Value));
+                    }
+                    return _snapshot;
+                }
+            }
+
+            public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) => _pointers[e.pointerId] = e.position;
+            public void OnBeginDrag(UnityEngine.EventSystems.PointerEventData e) => _pointers[e.pointerId] = e.position;
+            public void OnDrag(UnityEngine.EventSystems.PointerEventData e) => _pointers[e.pointerId] = e.position;
+            public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) => _pointers.Remove(e.pointerId);
+            private void OnDisable() => _pointers.Clear();
+        }
 
         private void Awake()
         {
@@ -106,54 +168,39 @@ namespace YARG.Input.Touch
             int heldMask = 0;
             bool newLaneTouch = false;
             _seenTouches.Clear();
-            var screen = Touchscreen.current;
-            if (screen != null)
+            _surface.gameObject.SetActive(true);
+            foreach (var (id, position) in _surface.Pointers)
             {
-                foreach (var touch in screen.touches)
+                _seenTouches.Add(id);
+
+                if (!_touchLanes.TryGetValue(id, out int lane))
                 {
-                    if (!touch.press.isPressed)
+                    lane = LaneAt(position);
+                    _touchLanes[id] = lane;
+                    YARG.Core.Logging.YargLogger.LogInfo($"[Touch] down at {position} -> lane {lane}");
+                    if (lane < 0)
                     {
-                        continue;
+                        OnTouchOffHighway(engine);
                     }
-
-                    int id = touch.touchId.ReadValue();
-                    var position = touch.position.ReadValue();
-                    _seenTouches.Add(id);
-
-                    if (!_touchLanes.TryGetValue(id, out int lane))
+                    else
                     {
-                        if (IsBlocked(position))
-                        {
-                            _touchLanes[id] = -2; // On UI: ignored until lifted.
-                            continue;
-                        }
-
-                        lane = LaneAt(position);
+                        newLaneTouch = true;
+                    }
+                }
+                else if (lane >= 0)
+                {
+                    // Sliding across lanes moves the finger's fret (hammer-ons, pull-offs).
+                    int now = LaneAt(position);
+                    if (now >= 0)
+                    {
+                        lane = now;
                         _touchLanes[id] = lane;
-                        if (lane < 0)
-                        {
-                            OnTouchOffHighway(engine);
-                        }
-                        else
-                        {
-                            newLaneTouch = true;
-                        }
                     }
-                    else if (lane >= 0)
-                    {
-                        // Sliding across lanes moves the finger's fret (hammer-ons, pull-offs).
-                        int now = LaneAt(position);
-                        if (now >= 0)
-                        {
-                            lane = now;
-                            _touchLanes[id] = lane;
-                        }
-                    }
+                }
 
-                    if (lane >= 0)
-                    {
-                        heldMask |= 1 << lane;
-                    }
+                if (lane >= 0)
+                {
+                    heldMask |= 1 << lane;
                 }
             }
 
@@ -196,6 +243,7 @@ namespace YARG.Input.Touch
                 if (newLaneTouch)
                 {
                     _openPulse = true;
+                    _openNote = next;
                 }
                 else if (_openPulse)
                 {
@@ -205,6 +253,24 @@ namespace YARG.Input.Touch
             else
             {
                 _openPulse = false;
+            }
+
+            // A held open sustain: any finger resting on the lanes keeps it going (the engine
+            // drops an open sustain as soon as a fret is pressed), until it ends or the next
+            // note comes into reach.
+            if (_openNote != null)
+            {
+                bool sustaining = _openNote.WasHit && _openNote.IsSustain &&
+                    _gameManager.InputTime < _openNote.TimeEnd && heldMask != 0;
+                bool nextComing = next != null && next != _openNote && need != 0 && untilNext <= RETAP_LEAD;
+                if (sustaining && !nextComing)
+                {
+                    output = 0;
+                }
+                else if (!_openPulse)
+                {
+                    _openNote = null;
+                }
             }
 
             _lastHeld = heldMask;
@@ -219,6 +285,7 @@ namespace YARG.Input.Touch
             {
                 _gameManager = FindAnyObjectByType<GameManager>();
                 _player = null;
+                _reportedSearch = false;
             }
             if (_gameManager == null || !_gameManager.IsSongStarted)
             {
@@ -226,19 +293,28 @@ namespace YARG.Input.Touch
             }
             if (_player == null)
             {
-                _player = FindObjectsByType<FiveFretGuitarPlayer>(FindObjectsSortMode.None)
-                    .FirstOrDefault(p => IsTouchPlayer(p.Player));
+                var players = FindObjectsByType<FiveFretGuitarPlayer>(FindObjectsSortMode.None);
+                _player = players.FirstOrDefault(p => IsTouchPlayer(p.Player));
+                if (!_reportedSearch)
+                {
+                    _reportedSearch = true;
+                    YARG.Core.Logging.YargLogger.LogInfo(_player != null
+                        ? $"[Touch] Tap mode for {_player.Player.Profile.Name}"
+                        : "[Touch] No touch-only guitar player: " + string.Join("; ", players.Select(p =>
+                            $"{p.Player.Profile.Name} bot={p.Player.Profile.IsBot} controllers=" +
+                            string.Join(",", p.Player.DeviceInfo.Controllers.Select(d => $"{d.displayName}(native={d.native})")))));
+                }
             }
             return _player != null;
         }
 
         private static int FretMask(GuitarNote note)
         {
-            // NoteMask: bit 0 is open, bits 1-5 green to orange.
+            // NoteMask: bits 0-4 are green to orange, bit 6 is open.
             int mask = 0;
             foreach (var n in note.AllNotes)
             {
-                mask |= n.NoteMask >> 1;
+                mask |= n.NoteMask;
             }
             return mask & 0b11111;
         }
@@ -284,6 +360,10 @@ namespace YARG.Input.Touch
 
         private void ReleaseAll()
         {
+            if (_surface != null)
+            {
+                _surface.gameObject.SetActive(false);
+            }
             Apply(0);
             _starPower.Set(false);
             _touchLanes.Clear();
@@ -316,19 +396,6 @@ namespace YARG.Input.Touch
 
         // ---- Where the lanes are ----
 
-        private bool IsBlocked(Vector2 position)
-        {
-            foreach (var blocker in _blockers)
-            {
-                if (blocker != null && blocker.gameObject.activeInHierarchy &&
-                    RectTransformUtility.RectangleContainsScreenPoint(blocker, position, null))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// <summary>
         /// The fret lane under a screen point, or -1 off the highway. The highway is projected
         /// from the track camera: lanes run from the bottom of the screen up to
@@ -347,11 +414,28 @@ namespace YARG.Input.Touch
             float strikeZ = TrackPlayer.STRIKE_LINE_POS;
             float topZ = Mathf.Lerp(strikeZ, _player.ZeroFadePosition, LANE_TOP);
 
-            Vector2 Project(float x, float z) => camera.WorldToScreenPoint(origin + new Vector3(x, 0f, z));
+            if (_highways == null)
+            {
+                _highways = FindAnyObjectByType<YARG.Gameplay.Visuals.HighwayCameraRendering>();
+            }
+            Vector2 Project(float x, float z)
+            {
+                var world = origin + new Vector3(x, 0f, z);
+                return _highways != null && _highways.TryWorldToScreen(camera, world, out var screen)
+                    ? screen
+                    : (Vector2) camera.WorldToScreenPoint(world);
+            }
             var strikeLeft = Project(-halfWidth, strikeZ);
             var strikeRight = Project(halfWidth, strikeZ);
             var topLeft = Project(-halfWidth, topZ);
             var topRight = Project(halfWidth, topZ);
+
+            if (LogGeometry)
+            {
+                LogGeometry = false;
+                YARG.Core.Logging.YargLogger.LogInfo($"[Touch] highway strike {strikeLeft}..{strikeRight} top {topLeft}..{topRight} " +
+                    $"screen {Screen.width}x{Screen.height} cam {camera.pixelRect} target {(camera.targetTexture ? camera.targetTexture.width + "x" + camera.targetTexture.height : "screen")}");
+            }
 
             if (position.y > topLeft.y)
             {
