@@ -632,8 +632,15 @@ internal static class Hud
 		}
 		PollArt();
 		float num6 = Mathf.Clamp01((float)(3.5 - songTime));
-		_introGroup.alpha = num6;
-		_leftGroup.alpha = 1f - num6;
+		// iOS port: a 1-2 - the song title swings off to the left, then the panel swings in from
+		// the left edge into place. No fades.
+		float exit = Mathf.Clamp01((float)((songTime - 2.6) / 0.4));
+		float enter = Mathf.Clamp01((float)((songTime - 3.0) / 0.45));
+		float settle = 1f + 2.2f * Mathf.Pow(enter - 1f, 3f) + 1.2f * Mathf.Pow(enter - 1f, 2f); // Ease out, small overshoot.
+		_introSwing = -1600f * exit * exit * exit;                                              // Ease in: speeds off.
+		_introGroup.alpha = exit < 1f ? 1f : 0f;
+		_leftGroup.alpha = enter > 0f ? 1f : 0f;
+		_panelSwing = (1f - settle) * -1100f;
 		Arrange(flag2);
 		float num7 = (flag2 ? 436f : 500f);
 		float num8 = (flag2 ? 0.56f : 0.64f);
@@ -690,8 +697,8 @@ internal static class Hud
 			}
 			num8 = Mathf.Clamp((num15 - 40f - 24f) / 580f, 0.4f, 0.64f);
 		}
-		_introArtist.Move(new Vector2(40f, num10), new Vector2(1400f, 60f));
-		_introTitle.Move(new Vector2(38f, num10 - 58f), new Vector2(1700f, 100f));
+		_introArtist.Move(new Vector2(40f + _introSwing, num10), new Vector2(1400f, 60f));
+		_introTitle.Move(new Vector2(38f + _introSwing, num10 - 58f), new Vector2(1700f, 100f));
 		if (_leftScale <= 0f)
 		{
 			_leftScale = num8;
@@ -708,6 +715,18 @@ internal static class Hud
 			((Transform)_left).localScale = val7;
 		}
 		Vector2 val8 = new Vector2(40f, _leftBottom + num7 * _leftScale);
+		if (!float.IsNaN(_footLeft))
+		{
+			// iOS port: centred between the screen's left edge and the highway, in the lower half.
+			float room = _footLeft * num3;
+			float panelWidth = 620f;
+			float panelHeight = num7;
+			float scale = Mathf.Max(0.3f, Mathf.Min(room * 0.9f / panelWidth, (1080f * 0.5f - 50f) / Mathf.Max(1f, panelHeight)));
+			val7 = new Vector3(scale, scale, 1f);
+			((Transform)_left).localScale = val7;
+			float safeLeft = Screen.safeArea.xMin * num3;
+			val8 = new Vector2(safeLeft + Mathf.Max(20f, (room - safeLeft - panelWidth * scale) / 2f) + _panelSwing, 30f + panelHeight * scale);
+		}
 		if (_left.anchoredPosition != val8)
 		{
 			_left.anchoredPosition = val8;
@@ -872,6 +891,18 @@ internal static class Hud
 			{
 				val16 = _hcr.GetTrackPositionScreenSpace(val14.HighwayIndex, 0f, 0f, (float?)null);
 				val17 = _hcr.GetTrackPositionScreenSpace(val14.HighwayIndex, 1f, 0f, (float?)null);
+				// iOS port: the highway's real strike line, and the multiplier badge's spot.
+				_badgeX = float.NaN;
+				if (IosEdges(val15, out var strikeLeft, out var strikeRight, out _, out float footRight))
+				{
+					val16 = strikeLeft;
+					val17 = strikeRight;
+					float canvasWidth = Screen.width * num3;
+					float room = canvasWidth - footRight * num3;
+					_badgeX = (footRight * num3 + canvasWidth) / 2f;
+					_badgeSize = Mathf.Clamp(room * 0.62f, 140f, 0.4f * 1080f);
+					_badgeY = Mathf.Min(0.27f * 1080f, 1080f * 0.5f - _badgeSize * 0.55f);
+				}
 			}
 			float num41 = ((val16.HasValue && val17.HasValue) ? (Mathf.Abs(val17.Value.x - val16.Value.x) * num3) : 0f);
 			float num42 = ((val16.HasValue && val17.HasValue) ? ((val16.Value.y + val17.Value.y) * 0.5f * num3) : 0f);
@@ -1002,6 +1033,7 @@ internal static class Hud
 		float num13 = 0.076f * num3;
 		float num14 = num5 - 0.86f * num13;
 		float num15 = num13 * 3.6923077f;
+
 		Color val3 = (isStarPowerActive ? Gold : Cyan);
 		Place((Graphic)(object)st.Glow, cx, num14, num15 * 0.92f, num15 * 0.92f);
 		var val4 = st.Glow;
@@ -1041,6 +1073,62 @@ internal static class Hud
 		st.Mult.ShadowColour(Color.Lerp(new Color(0.04f, 0.08f, 0.4f, 0.8f), new Color(0.72f, 0.26f, 0.38f, 0.7f), st.OdMix));
 		st.Mult.Move(new Vector2(cx, num14 + (flag2 ? 0.1f : 0.02f) * num13), new Vector2(3f * num13, 1.5f * num13));
 		st.Mult.Scale(1f + 0.3f * st.MultPop * st.MultPop);
+	}
+
+	// iOS port: where the highway really is on screen (YARG's tiled highway projection).
+	private static float _badgeX = float.NaN;
+	private static float _badgeY;
+	private static float _badgeSize;
+	private static float _footLeft = float.NaN;
+	private static float _panelSwing;
+	private static float _introSwing;
+
+	/// <summary>
+	/// iOS port: the space right of the highway, in the lower half (canvas units of the HUD), where
+	/// the stage's YARG FESTIVAL logo goes (NaN until a highway is on screen). False without a HUD.
+	/// </summary>
+	internal static bool LogoSpot(out Transform parent, out Vector2 centre, out float width)
+	{
+		parent = (Object)(object)_root != (Object)null ? _root.transform : null;
+		centre = new Vector2(_badgeX, _badgeY);
+		width = _badgeSize * 1.5f;
+		return parent != null;
+	}
+
+	/// <summary>
+	/// The highway's strike line ends and where its sides reach the bottom of the screen, in
+	/// screen pixels.
+	/// </summary>
+	private static bool IosEdges(TrackPlayer player, out Vector2 strikeLeft, out Vector2 strikeRight,
+		out float footLeft, out float footRight)
+	{
+		strikeLeft = strikeRight = default;
+		footLeft = footRight = float.NaN;
+		if ((Object)(object)_hcr == (Object)null || (Object)(object)player == (Object)null || player.TrackCamera == null)
+		{
+			return false;
+		}
+		var origin = player.transform.position;
+		float half = TrackPlayer.TRACK_WIDTH / 2f;
+		float strikeZ = TrackPlayer.STRIKE_LINE_POS;
+		float farZ = Mathf.Lerp(strikeZ, player.ZeroFadePosition, 0.5f);
+		if (!_hcr.TryWorldToScreen(player.TrackCamera, origin + new Vector3(-half, 0f, strikeZ), out strikeLeft) ||
+			!_hcr.TryWorldToScreen(player.TrackCamera, origin + new Vector3(half, 0f, strikeZ), out strikeRight) ||
+			!_hcr.TryWorldToScreen(player.TrackCamera, origin + new Vector3(-half, 0f, farZ), out var farLeft) ||
+			!_hcr.TryWorldToScreen(player.TrackCamera, origin + new Vector3(half, 0f, farZ), out var farRight))
+		{
+			return false;
+		}
+		footLeft = Foot(strikeLeft, farLeft);
+		footRight = Foot(strikeRight, farRight);
+		_footLeft = footLeft;
+		return true;
+	}
+
+	/// <summary>Where the line through two points meets the bottom of the screen (y = 0).</summary>
+	private static float Foot(Vector2 near, Vector2 far)
+	{
+		return Mathf.Abs(far.y - near.y) < 0.01f ? near.x : near.x + (far.x - near.x) * (0f - near.y) / (far.y - near.y);
 	}
 
 	private static float Ease(float rate, float dt)

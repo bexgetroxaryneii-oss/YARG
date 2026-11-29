@@ -339,6 +339,7 @@ internal static class Stage
 		}
 		float num21 = 1f + 0.035f * num8 * num11;
 		((Transform)((Graphic)_logo).rectTransform).localScale = new Vector3(num21, num21, 1f);
+		PlaceLogo();
 		Color val4 = Color.Lerp(new Color(0.56f, 0.34f, 1f, 1f), Gold, _od);
 		Tint((Graphic)(object)_haze, new Color(val4.r, val4.g, val4.b, 0.26f + 0.3f * num8 * num11));
 		int num22 = (int)Math.Floor(num2 * 2.0);
@@ -522,6 +523,15 @@ internal static class Stage
 		if ((Object)(object)_root != (Object)null)
 		{
 			Object.Destroy((Object)(object)((Component)_root).gameObject);
+			// The logo may have moved to the HUD (PlaceLogo).
+			if ((Object)(object)_logo != (Object)null)
+			{
+				Object.Destroy(((Component)_logo).gameObject);
+			}
+			if ((Object)(object)_haze != (Object)null)
+			{
+				Object.Destroy(((Component)_haze).gameObject);
+			}
 		}
 		_root = null;
 		_fitted = 0f;
@@ -712,6 +722,71 @@ internal static class Stage
 		((Graphic)val2).raycastTarget = false;
 		return val2;
 	}
+
+	/// <summary>
+	/// iOS port: the bouncing YARG FESTIVAL logo goes in the space right of the highway, bottom
+	/// right (see Hud.LogoSpot), instead of over the top of the highway.
+	/// </summary>
+	private static void PlaceLogo()
+	{
+		if (!Hud.LogoSpot(out var parent, out var target, out float targetWidth))
+		{
+			return;
+		}
+
+		// A new stage (a new song): the previous song's logo goes, and the intro starts over.
+		if (_movedLogo != _logo)
+		{
+			if ((Object)(object)_movedLogo != (Object)null && _movedLogo != _logo)
+			{
+				Object.Destroy(((Component)_movedLogo).gameObject);
+			}
+			if ((Object)(object)_movedHaze != (Object)null && _movedHaze != _haze)
+			{
+				Object.Destroy(((Component)_movedHaze).gameObject);
+			}
+			_movedLogo = _logo;
+			_movedHaze = _haze;
+			_logoIntroStart = Time.unscaledTime;
+			foreach (var image in new[] { _haze, _logo })
+			{
+				var rect = ((Graphic)image).rectTransform;
+				rect.SetParent(parent, false);
+				rect.SetAsFirstSibling();
+				rect.anchorMin = rect.anchorMax = Vector2.zero;
+				rect.pivot = new Vector2(0.5f, 0.5f);
+			}
+		}
+
+		// Intro: big in the middle of the screen, then it glides to its spot bottom right. It
+		// waits in the middle until the highway is on screen (and its spot is known).
+		var canvas = parent as RectTransform;
+		if (float.IsNaN(target.x))
+		{
+			_logoIntroStart = Time.unscaledTime;
+			target = canvas != null ? canvas.rect.size / 2f : Vector2.zero;
+		}
+		Vector2 middle = canvas != null ? canvas.rect.size / 2f : target;
+		float middleWidth = canvas != null ? Mathf.Min(canvas.rect.width * 0.3f, 640f) : targetWidth;
+		// Snaps over as the highway swings up: a quick ease-out from the moment it appears.
+		float t = Mathf.Clamp01((Time.unscaledTime - _logoIntroStart - LOGO_HOLD) / LOGO_GLIDE);
+		t = 1f - Mathf.Pow(1f - t, 3f);
+		var centre = Vector2.Lerp(middle, target, t);
+		float width = Mathf.Lerp(middleWidth, targetWidth, t);
+
+		foreach (var image in new[] { _haze, _logo })
+		{
+			((Graphic)image).rectTransform.anchoredPosition = centre;
+		}
+		((Graphic)_logo).rectTransform.sizeDelta = new Vector2(width, width / 1.8168317f);
+		((Graphic)_haze).rectTransform.sizeDelta = new Vector2(width * 2.7f, width * 1.33f);
+	}
+
+	private const float LOGO_HOLD = 0f;
+	private const float LOGO_GLIDE = 0.45f;
+	private static Image _movedLogo;
+	private static Image _movedHaze;
+	private static float _logoIntroStart;
 
 	private static Image Pic(string name, string picture, float cx, float cy, float w, float h)
 	{

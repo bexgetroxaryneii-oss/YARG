@@ -168,8 +168,10 @@ namespace YARG.Menu
                 return false;
             }
 
-            // The touch pads fit themselves to the safe area.
-            return canvas.gameObject.name != TOUCH_OVERLAY_NAME;
+            // The touch pads fit themselves to the safe area; the Festival HUD and stage are
+            // laid out from where the highway is on screen.
+            string name = canvas.gameObject.name;
+            return name != TOUCH_OVERLAY_NAME && !name.Contains("(Claude Strife - X)");
         }
 
         /// <summary>
