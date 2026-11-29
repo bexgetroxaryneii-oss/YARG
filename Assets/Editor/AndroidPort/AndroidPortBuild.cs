@@ -107,11 +107,23 @@ namespace YARG.Editor.AndroidPort
             finally
             {
                 PlayerSettings.bundleVersion = sharedVersion;
+                RestoreEditorName();
             }
             Debug.Log($"[Android port] Build {build} {report.summary.result}: {report.summary.totalErrors} errors, " +
                 $"{report.summary.totalSize / (1024 * 1024)} MB -> {OUTPUT}");
             return report;
         }
+
+        /// <summary>
+        /// The product name picks the editor's data folder (AppData/LocalLow/YARC/&lt;name&gt;), so
+        /// after a build it goes back to the project's own "YARG" (the apps are "YARG Mobile").
+        /// </summary>
+        public static void RestoreEditorName()
+        {
+            PlayerSettings.productName = EDITOR_PRODUCT_NAME;
+        }
+
+        private const string EDITOR_PRODUCT_NAME = "YARG";
 
         /// <summary>
         /// Points Unity at an Android SDK, NDK and JDK when its own are not installed: those

@@ -159,6 +159,9 @@ namespace YARG.Editor.IosPort
                         };
                     };
                     return "building the Android APK";
+                case "editorname":
+                    YARG.Editor.AndroidPort.AndroidPortBuild.RestoreEditorName();
+                    return "product name: " + PlayerSettings.productName;
                 case "objects":
                     return Objects(arg);
                 case "canvases":

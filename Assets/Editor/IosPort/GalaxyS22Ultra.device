@@ -1,0 +1,100 @@
+{
+    "friendlyName": "YARG Galaxy S22 Ultra",
+    "version": 1,
+    "screens": [
+        {
+            "width": 1440,
+            "height": 3088,
+            "navigationBarHeight": 0,
+            "dpi": 500.0,
+            "orientations": [
+                {
+                    "orientation": 1,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 0.0,
+                        "y": 0.0,
+                        "width": 1440.0,
+                        "height": 2972.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 692.0,
+                            "y": 2996.0,
+                            "width": 56.0,
+                            "height": 56.0
+                        }
+                    ]
+                },
+                {
+                    "orientation": 3,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 116.0,
+                        "y": 0.0,
+                        "width": 2972.0,
+                        "height": 1440.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 36.0,
+                            "y": 692.0,
+                            "width": 56.0,
+                            "height": 56.0
+                        }
+                    ]
+                },
+                {
+                    "orientation": 4,
+                    "safeArea": {
+                        "serializedVersion": "2",
+                        "x": 0.0,
+                        "y": 0.0,
+                        "width": 2972.0,
+                        "height": 1440.0
+                    },
+                    "cutouts": [
+                        {
+                            "serializedVersion": "2",
+                            "x": 2996.0,
+                            "y": 692.0,
+                            "width": 56.0,
+                            "height": 56.0
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "systemInfo": {
+        "deviceModel": "samsung SM-S908B",
+        "deviceType": 1,
+        "operatingSystem": "Android OS 14 / API-34",
+        "operatingSystemFamily": 0,
+        "processorCount": 8,
+        "processorFrequency": 3000,
+        "processorType": "ARM64 FP ASIMD AES",
+        "supportsAccelerometer": true,
+        "supportsAudio": true,
+        "supportsGyroscope": true,
+        "supportsLocationService": true,
+        "supportsVibration": true,
+        "systemMemorySize": 11264,
+        "graphicsDependentData": [
+            {
+                "graphicsDeviceType": 21,
+                "graphicsMemorySize": 4096,
+                "graphicsDeviceName": "Adreno (TM) 730",
+                "graphicsDeviceVendor": "Qualcomm",
+                "graphicsDeviceVersion": "Vulkan 1.3",
+                "graphicsShaderLevel": 50,
+                "maxTextureSize": 16384,
+                "npotSupport": 2,
+                "supportsInstancing": true,
+                "supportsComputeShaders": true
+            }
+        ]
+    }
+}
