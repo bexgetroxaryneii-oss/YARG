@@ -149,6 +149,30 @@ namespace YARG.Menu
                         row.childAlignment = TextAnchor.MiddleLeft;
                     }
 
+                    // "NEW" badges all in one place, just left of the chevron.
+                    if (entry.Find("Badge Container") is RectTransform badge)
+                    {
+                        var element = badge.GetComponent<LayoutElement>() ?? badge.gameObject.AddComponent<LayoutElement>();
+                        element.ignoreLayout = true;
+                        badge.anchorMin = badge.anchorMax = new Vector2(1f, 0.5f);
+                        badge.pivot = new Vector2(1f, 0.5f);
+                        badge.anchoredPosition = new Vector2(-BADGE_RIGHT, 0f);
+
+                        // The badge itself fills its holder, so every badge ends at the same place.
+                        if (badge.childCount > 0 && badge.GetChild(0) is RectTransform inner)
+                        {
+                            var size = inner.rect.size;
+                            if (size.x > 1f && size.y > 1f)
+                            {
+                                badge.sizeDelta = size;
+                            }
+                            inner.anchorMin = Vector2.zero;
+                            inner.anchorMax = Vector2.one;
+                            inner.pivot = new Vector2(0.5f, 0.5f);
+                            inner.offsetMin = inner.offsetMax = Vector2.zero;
+                        }
+                    }
+
                     foreach (var text in entry.GetComponentsInChildren<TextMeshProUGUI>(true))
                     {
                         if (text.transform.parent == entry)
@@ -205,6 +229,7 @@ namespace YARG.Menu
         private const float LOGO_TOP = 60f;
         private const float ENTRY_TEXT_SCALE = 1.2f;
         private const float LOGO_SCALE = 2.1f;
+        private const float BADGE_RIGHT = 80f; // Room for the chevron.
         private const float VERSION_EXTRA_WIDTH = 260f;
         private const float VERSION_HEIGHT = 44f;
 
