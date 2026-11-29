@@ -35,10 +35,49 @@ namespace YARG.Gameplay.Visuals
         // YARG iOS port: in portrait the single highway spans this much of the screen's width.
         private const float PORTRAIT_LANE_WIDTH_PERCENT = 0.86f;
 
-        // YARG iOS port: in portrait the picture is stretched upright by this much about this
-        // height (NDC, the top of the highway), lowering the strike line.
-        private const float PORTRAIT_Y_STRETCH = 1.6f;
-        private const float PORTRAIT_STRETCH_ANCHOR = 0.15f;
+        // YARG iOS port, portrait: where the highway goes, as fractions of the screen.
+        private const float PORTRAIT_STRIKE_WIDTH = 0.75f;     // Strike line width.
+        private const float PORTRAIT_STRIKE_FROM_TOP = 0.82f;  // Strike line height (down from the top).
+        private const float PORTRAIT_TOP_FROM_TOP = 0.43f;     // Top of the highway (just under the HUD).
+        private static float _portraitX = 1f;
+        private static float _portraitY = 1f;
+        private static float _portraitYOffset;
+
+        /// <summary>
+        /// YARG iOS port, portrait: measures where the strike line and the top of the highway land
+        /// and fits them to the portrait layout (strike line width and height, top under the HUD).
+        /// The camera's perspective keeps the rest in proportion.
+        /// </summary>
+        private void FitPortrait()
+        {
+            _portraitX = _portraitY = 1f;
+            _portraitYOffset = 0f;
+            if (HighwayCount() != 1 || Screen.height <= Screen.width || _cameras.Count < 1)
+            {
+                return;
+            }
+            UpdateCameraProjectionMatrices();
+            var left = GetTrackPositionScreenSpaceRaised(0, 0f, 0f);
+            var right = GetTrackPositionScreenSpaceRaised(0, 1f, 0f);
+            var top = GetTrackPositionScreenSpaceRaised(0, 0.5f, 1f);
+            if (left is not { } l || right is not { } r || top is not { } t)
+            {
+                return;
+            }
+            float width = Mathf.Abs(r.x - l.x);
+            float strikeY = (l.y + r.y) / 2f / Screen.height * 2f - 1f;
+            float topY = t.y / Screen.height * 2f - 1f;
+            if (width < 1f || topY - strikeY < 0.01f)
+            {
+                return;
+            }
+            float wantStrike = 1f - 2f * PORTRAIT_STRIKE_FROM_TOP;
+            float wantTop = 1f - 2f * PORTRAIT_TOP_FROM_TOP;
+            _portraitX = PORTRAIT_STRIKE_WIDTH * Screen.width / width;
+            _portraitY = (wantTop - wantStrike) / (topY - strikeY);
+            _portraitYOffset = wantStrike - _portraitY * strikeY;
+            UpdateCameraProjectionMatrices();
+        }
 
         [SerializeField]
         private RawImage _highwaysOutput;
@@ -214,6 +253,10 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
+            // The portrait fit is measured afresh at the end (FitPortrait).
+            _portraitX = _portraitY = 1f;
+            _portraitYOffset = 0f;
+
             foreach (var camera in _cameras)
             {
                 camera.aspect = (float)Screen.width / Screen.height;
@@ -274,6 +317,8 @@ namespace YARG.Gameplay.Visuals
                 float scaleFactor = Math.Min(scaleFactorWidth, scaleFactorHeight);
                 _laneScales[i] *= scaleFactor;
             }
+
+            FitPortrait();
         }
 
         public void SetScaleMultiplier(float scaleMultiplier)
@@ -594,12 +639,13 @@ namespace YARG.Gameplay.Visuals
             postProj.m03 = offsetX;
             postProj.m13 = offsetY;
 
-            // YARG iOS port, portrait (one highway): stretched upright about the top of the
-            // highway, which lowers the strike line while the top stays under the HUD.
+            // YARG iOS port, portrait (one highway): fitted so the strike line and the top of the
+            // highway land where the portrait layout wants them (see FitPortrait).
             if (highwayCount == 1 && Screen.height > Screen.width)
             {
-                postProj.m11 = PORTRAIT_Y_STRETCH * highwayScale;
-                postProj.m13 = PORTRAIT_Y_STRETCH * offsetY + PORTRAIT_STRETCH_ANCHOR * (1f - PORTRAIT_Y_STRETCH);
+                postProj.m00 = highwayScale * _portraitX;
+                postProj.m11 = highwayScale * _portraitY;
+                postProj.m13 = offsetY * _portraitY + _portraitYOffset;
             }
 
             return postProj;

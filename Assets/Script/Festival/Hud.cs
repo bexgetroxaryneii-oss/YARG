@@ -746,7 +746,7 @@ internal static class Hud
 			val8 = new Vector2(safeLeft + PORTRAIT_SIDE + _panelSwing, top);
 			// The free space right of the song card (for the logo).
 			PortraitCardRight = safeLeft + PORTRAIT_SIDE + 620f * scale;
-			PortraitCardCentreY = top - num7 * scale * 0.155f;
+			PortraitCardCentreY = top - num7 * scale * 0.54f; // Beside the stars and Overdrive bar.
 			PortraitCanvasWidth = canvasWidth;
 		}
 		if (_left.anchoredPosition != val8)

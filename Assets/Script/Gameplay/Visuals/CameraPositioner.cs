@@ -48,7 +48,7 @@ namespace YARG.Gameplay.Visuals
         public static float PortraitTilt => IsPortrait ? PORTRAIT_EXTRA_TILT : 0f;
         private static bool IsPortrait => Screen.height > Screen.width;
         private const float PORTRAIT_EXTRA_TILT = 9f;
-        private const float PORTRAIT_PULL_BACK = 2.5f;
+        private const float PORTRAIT_PULL_BACK = 0f;
 
         private float BaseRotation => _preset.Rotation + PortraitTilt;
 
