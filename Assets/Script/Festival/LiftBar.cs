@@ -138,7 +138,9 @@ internal sealed class LiftBar : SkinPart
 		{
 			return;
 		}
-		if ((int)_state == 1)
+		// iOS port: whether held or let go, nothing past the frets is drawn (portrait shows the
+		// board below them).
+		if ((int)_state == 1 || (int)_state == 2)
 		{
 			float num = 0f - ((Component)this).transform.parent.localPosition.z + -2f;
 			if (Mathf.Abs(num - _start) > 0.0005f)
@@ -163,7 +165,12 @@ internal sealed class LiftBar : SkinPart
 				c = new Color(0.4f, 0.4f, 0.46f, 1f);
 				alpha = 0.55f;
 			}
-			Shapes.LiftBar(Maker, _start, _len, c, bright, alpha, _lift);
+			// iOS port: once a held note has been played through, nothing is left to draw (its
+			// end would otherwise slide on past the frets, which portrait shows).
+			if (_start < _len - 0.001f)
+			{
+				Shapes.LiftBar(Maker, _start, _len, c, bright, alpha, _lift);
+			}
 			Maker.Build(null, _mesh);
 		}
 	}

@@ -40,6 +40,18 @@ namespace YARG.Gameplay.Visuals
         private GameManager  _gameManager;
         private CameraPreset _preset;
 
+        /// <summary>
+        /// YARG iOS port, portrait: the camera tilts down a little more and stands further back,
+        /// so the highway is fatter and taller (less narrowing towards the top). A song keeps its
+        /// orientation, so this is fixed for the song.
+        /// </summary>
+        public static float PortraitTilt => IsPortrait ? PORTRAIT_EXTRA_TILT : 0f;
+        private static bool IsPortrait => Screen.height > Screen.width;
+        private const float PORTRAIT_EXTRA_TILT = 9f;
+        private const float PORTRAIT_PULL_BACK = 2.5f;
+
+        private float BaseRotation => _preset.Rotation + PortraitTilt;
+
         private Sequence _punchLeft;
         private Sequence _punchRight;
 
@@ -86,7 +98,11 @@ namespace YARG.Gameplay.Visuals
                 preset.PositionZ - 6f);
 
             // Rotation
-            transform.localRotation = Quaternion.Euler(preset.Rotation, 0f, 0f);
+            transform.localRotation = Quaternion.Euler(preset.Rotation + PortraitTilt, 0f, 0f);
+            if (IsPortrait)
+            {
+                transform.localPosition -= transform.localRotation * Vector3.forward * PORTRAIT_PULL_BACK;
+            }
 
             // Set camera preset
             _preset = preset;
@@ -175,10 +191,10 @@ namespace YARG.Gameplay.Visuals
 
             _raise = DOTween.Sequence()
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation + ANIM_PEAK_ROTATION), ANIM_BASE_TO_PEAK_INTERVAL)
+                    .DORotate(new Vector3().WithX(BaseRotation + ANIM_PEAK_ROTATION), ANIM_BASE_TO_PEAK_INTERVAL)
                     .SetEase(Ease.OutCirc))
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation), ANIM_PEAK_TO_VALLEY_INTERVAL)
+                    .DORotate(new Vector3().WithX(BaseRotation), ANIM_PEAK_TO_VALLEY_INTERVAL)
                     .SetEase(Ease.InOutSine))
                 .AppendCallback(InitializeBounce)
                 .SetAutoKill(false)
@@ -187,10 +203,10 @@ namespace YARG.Gameplay.Visuals
 
             _lower = DOTween.Sequence()
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation + ANIM_PEAK_ROTATION), ANIM_PEAK_TO_VALLEY_INTERVAL)
+                    .DORotate(new Vector3().WithX(BaseRotation + ANIM_PEAK_ROTATION), ANIM_PEAK_TO_VALLEY_INTERVAL)
                     .SetEase(Ease.InOutSine))
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation + ANIM_INIT_ROTATION), ANIM_BASE_TO_PEAK_INTERVAL)
+                    .DORotate(new Vector3().WithX(BaseRotation + ANIM_INIT_ROTATION), ANIM_BASE_TO_PEAK_INTERVAL)
                     .SetEase(Ease.InCirc))
                 .SetUpdate(true)
                 .SetAutoKill(false)
@@ -214,13 +230,13 @@ namespace YARG.Gameplay.Visuals
 
             _scoop = DOTween.Sequence()
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation - SCOOP_DOWN_DISTANCE), SCOOP_ANIM_DURATION / 4f)
+                    .DORotate(new Vector3().WithX(BaseRotation - SCOOP_DOWN_DISTANCE), SCOOP_ANIM_DURATION / 4f)
                     .SetEase(Ease.OutSine))
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation + SCOOP_UP_DISTANCE), SCOOP_ANIM_DURATION / 2f)
+                    .DORotate(new Vector3().WithX(BaseRotation + SCOOP_UP_DISTANCE), SCOOP_ANIM_DURATION / 2f)
                     .SetEase(Ease.InOutSine))
                 .Append(transform
-                    .DORotate(new Vector3().WithX(_preset.Rotation), SCOOP_ANIM_DURATION / 4f)
+                    .DORotate(new Vector3().WithX(BaseRotation), SCOOP_ANIM_DURATION / 4f)
                     .SetEase(Ease.InOutSine))
                 .SetAutoKill(false)
                 .Pause()
@@ -243,7 +259,7 @@ namespace YARG.Gameplay.Visuals
 
         private void RaiseHighway(bool isGameplayStart)
         {
-            transform.localRotation = Quaternion.Euler(new Vector3().WithX(_preset.Rotation + ANIM_INIT_ROTATION));
+            transform.localRotation = Quaternion.Euler(new Vector3().WithX(BaseRotation + ANIM_INIT_ROTATION));
 
             var basePlayer = GetComponentInParent<BasePlayer>();
             float delay = isGameplayStart
@@ -263,7 +279,7 @@ namespace YARG.Gameplay.Visuals
         private void LowerHighway(bool isGameplayEnd)
         {
 
-            transform.localRotation = Quaternion.Euler(new Vector3().WithX(_preset.Rotation));
+            transform.localRotation = Quaternion.Euler(new Vector3().WithX(BaseRotation));
 
             var basePlayer = GetComponentInParent<BasePlayer>();
             float delay = isGameplayEnd

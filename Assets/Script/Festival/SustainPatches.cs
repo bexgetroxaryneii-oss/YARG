@@ -15,7 +15,11 @@ internal static class SustainPatches
 	{
 		try
 		{
-			(((Component)__instance).GetComponent<LiftBar>() ?? ((Component)__instance).gameObject.AddComponent<LiftBar>()).Begin(len);
+			if (!((Component)__instance).TryGetComponent<LiftBar>(out var liftBar))
+			{
+				liftBar = ((Component)__instance).gameObject.AddComponent<LiftBar>();
+			}
+			liftBar.Begin(len);
 		}
 		catch (Exception ex)
 		{

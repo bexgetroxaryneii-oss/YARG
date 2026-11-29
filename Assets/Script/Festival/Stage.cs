@@ -38,6 +38,8 @@ internal static class Stage
 	private static CanvasGroup _group;
 
 	private static float _fitted;
+	private static RectTransform _portraitPicture;
+	private static Texture2D _portraitTexture;
 
 	private static float _shown;
 
@@ -514,6 +516,13 @@ internal static class Stage
 			{
 				_fitted = num;
 				((Transform)_root).localScale = new Vector3(num, num, 1f);
+				if ((Object)(object)_portraitPicture != (Object)null && (Object)(object)_portraitTexture != (Object)null)
+				{
+					// Covers the visible part of the stage (the screen, in stage units).
+					Vector2 visible = rect.size / num;
+					float cover = Mathf.Max(visible.x / _portraitTexture.width, visible.y / _portraitTexture.height) * 1.06f;
+					_portraitPicture.sizeDelta = new Vector2(_portraitTexture.width * cover, _portraitTexture.height * cover);
+				}
 			}
 		}
 	}
@@ -674,6 +683,23 @@ internal static class Stage
 		{
 			EqShown[n] = 0f;
 		}
+		// iOS port, portrait: a picture of the stage made for an upright screen covers the wide
+		// one (blown up to fill a tall screen, the wide picture would be blurry).
+		_portraitPicture = null;
+		if (Screen.height > Screen.width)
+		{
+			_portraitTexture ??= Resources.Load<Texture2D>("Festival/stage_portrait");
+			if ((Object)(object)_portraitTexture != (Object)null)
+			{
+				_portraitPicture = Node("Portrait Picture");
+				_portraitPicture.anchorMin = _portraitPicture.anchorMax = new Vector2(0.5f, 0.5f);
+				_portraitPicture.pivot = new Vector2(0.5f, 0.5f);
+				_portraitPicture.anchoredPosition = Vector2.zero;
+				RawImage picture = ((Component)_portraitPicture).gameObject.AddComponent<RawImage>();
+				picture.texture = (Texture)(object)_portraitTexture;
+				((Graphic)picture).raycastTarget = false;
+			}
+		}
 		((Component)_dim).transform.SetAsLastSibling();
 		Plugin.Log.LogInfo((object)("Stage background on (under \"" + ((Object)val).name + "\", place " + siblingIndex + ")"));
 		return true;
@@ -790,14 +816,27 @@ internal static class Stage
 		bool portrait = Screen.height > Screen.width;
 		if (portrait && canvas != null)
 		{
-			centre = new Vector2(canvas.rect.width / 2f, canvas.rect.height * PORTRAIT_LOGO_Y);
-			width = canvas.rect.width * PORTRAIT_LOGO_WIDTH;
+			// Small, in the free space right of the song card (under the pause button).
+			if (!float.IsNaN(Hud.PortraitCardRight))
+			{
+				float right = canvas.rect.width - PORTRAIT_LOGO_MARGIN;
+				width = Mathf.Max(60f, (right - Hud.PortraitCardRight - PORTRAIT_LOGO_MARGIN) * 0.9f);
+				centre = new Vector2((Hud.PortraitCardRight + right) / 2f, Hud.PortraitCardCentreY);
+			}
+			else
+			{
+				centre = new Vector2(canvas.rect.width / 2f, canvas.rect.height * PORTRAIT_LOGO_Y);
+				width = canvas.rect.width * PORTRAIT_LOGO_WIDTH;
+			}
 			_logoPos = centre;
 			_logoWidth = width;
 		}
 		foreach (var image in new[] { _haze, _logo })
 		{
-			var group = ((Component)image).GetComponent<CanvasGroup>() ?? ((Component)image).gameObject.AddComponent<CanvasGroup>();
+			if (!((Component)image).TryGetComponent<CanvasGroup>(out var group))
+			{
+				group = ((Component)image).gameObject.AddComponent<CanvasGroup>();
+			}
 			group.alpha = portrait ? PORTRAIT_LOGO_ALPHA : 1f;
 			group.blocksRaycasts = false;
 			group.interactable = false;
@@ -814,7 +853,8 @@ internal static class Stage
 	private const float LOGO_HOLD = 0f;
 	private const float PORTRAIT_LOGO_Y = 0.6f;
 	private const float PORTRAIT_LOGO_WIDTH = 0.8f;
-	private const float PORTRAIT_LOGO_ALPHA = 0.22f;
+	private const float PORTRAIT_LOGO_ALPHA = 1f;
+	private const float PORTRAIT_LOGO_MARGIN = 24f;
 	private const float LOGO_GLIDE = 0.3f;
 	private static Vector2 _logoPos;
 	private static float _logoWidth;

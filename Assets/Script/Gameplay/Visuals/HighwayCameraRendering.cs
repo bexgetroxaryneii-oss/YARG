@@ -33,7 +33,12 @@ namespace YARG.Gameplay.Visuals
         private const float MULTI_LANE_SCALE_FACTOR = 0.90f;
 
         // YARG iOS port: in portrait the single highway spans this much of the screen's width.
-        private const float PORTRAIT_LANE_WIDTH_PERCENT = 0.92f;
+        private const float PORTRAIT_LANE_WIDTH_PERCENT = 0.86f;
+
+        // YARG iOS port: in portrait the picture is stretched upright by this much about this
+        // height (NDC, the top of the highway), lowering the strike line.
+        private const float PORTRAIT_Y_STRETCH = 1.6f;
+        private const float PORTRAIT_STRETCH_ANCHOR = 0.15f;
 
         [SerializeField]
         private RawImage _highwaysOutput;
@@ -257,6 +262,12 @@ namespace YARG.Gameplay.Visuals
                 //Factor in scale multiplier (from hud scaling)
                 targetScreenHeight = Math.Min(Screen.height, targetScreenHeight * _scaleMultiplier);
 
+                // YARG iOS port: in portrait the width sets the size (the highway is tall on purpose).
+                if (HighwayCount() == 1 && Screen.height > Screen.width)
+                {
+                    targetScreenHeight = float.MaxValue;
+                }
+
                 float scaleFactorHeight = targetScreenHeight / trackHeight;
 
                 // Use the more restrictive scale factor
@@ -318,7 +329,7 @@ namespace YARG.Gameplay.Visuals
             // This effectively disables rendering it but keeps components active
             var cameraData = trackPlayer.TrackCamera.GetUniversalAdditionalCameraData();
             cameraData.renderType = CameraRenderType.Overlay;
-            AddPlayerParams(trackPlayer.transform.position, trackPlayer.TrackCamera, trackPlayer.Player.CameraPreset.CurveFactor, trackPlayer.ZeroFadePosition, trackPlayer.FadeSize, trackPlayer.Player.CameraPreset.Rotation);
+            AddPlayerParams(trackPlayer.transform.position, trackPlayer.TrackCamera, trackPlayer.Player.CameraPreset.CurveFactor, trackPlayer.ZeroFadePosition, trackPlayer.FadeSize, trackPlayer.Player.CameraPreset.Rotation + CameraPositioner.PortraitTilt);
         }
 
         public void AddVocalTrack(VocalTrack vocalTrack, int highwayIndex)
@@ -582,6 +593,14 @@ namespace YARG.Gameplay.Visuals
             postProj.m11 = highwayScale;
             postProj.m03 = offsetX;
             postProj.m13 = offsetY;
+
+            // YARG iOS port, portrait (one highway): stretched upright about the top of the
+            // highway, which lowers the strike line while the top stays under the HUD.
+            if (highwayCount == 1 && Screen.height > Screen.width)
+            {
+                postProj.m11 = PORTRAIT_Y_STRETCH * highwayScale;
+                postProj.m13 = PORTRAIT_Y_STRETCH * offsetY + PORTRAIT_STRETCH_ANCHOR * (1f - PORTRAIT_Y_STRETCH);
+            }
 
             return postProj;
         }

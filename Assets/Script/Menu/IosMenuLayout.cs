@@ -455,7 +455,9 @@ namespace YARG.Menu
             }
 
             string name = rect.name.ToLowerInvariant();
-            return name.Contains("background") || name.Contains("blur") || name == "bg" || name.Contains("dim");
+            // The gameplay venue / video picture fills the whole screen too.
+            return name.Contains("background") || name.Contains("blur") || name == "bg" || name.Contains("dim") ||
+                name.Contains("venue output");
         }
 
         private static void Apply(CanvasState state, Rect safeArea)

@@ -44,6 +44,8 @@ namespace YARG.Input.Touch
         private const double OPEN_REACH = 0.12;
         /// <summary>Upper edge of the touch lanes, as a fraction of the highway from the strike line.</summary>
         private const float LANE_TOP = 0.5f;
+        /// <summary>Portrait: the lanes reach most of the way up the (taller) highway.</summary>
+        private const float LANE_TOP_PORTRAIT = 0.9f;
 
         private readonly VirtualButton[] _frets = new VirtualButton[5];
         private VirtualButton _starPower;
@@ -654,7 +656,7 @@ namespace YARG.Input.Touch
             var origin = _player.transform.position;
             float halfWidth = TrackPlayer.TRACK_WIDTH / 2f;
             float strikeZ = TrackPlayer.STRIKE_LINE_POS;
-            float topZ = Mathf.Lerp(strikeZ, _player.ZeroFadePosition, LANE_TOP);
+            float topZ = Mathf.Lerp(strikeZ, _player.ZeroFadePosition, Screen.height > Screen.width ? LANE_TOP_PORTRAIT : LANE_TOP);
 
             if (_highways == null)
             {

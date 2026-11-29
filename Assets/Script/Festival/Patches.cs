@@ -59,7 +59,11 @@ internal static class Patches
 			FiveFretGuitarPlayer componentInParent = ((Component)__instance).GetComponentInParent<FiveFretGuitarPlayer>(true);
 			if (!((Object)(object)componentInParent == (Object)null))
 			{
-				(((Component)__instance).GetComponent<FestivalFret>() ?? ((Component)__instance).gameObject.AddComponent<FestivalFret>()).Build(__instance);
+				if (!((Component)__instance).TryGetComponent<FestivalFret>(out var festivalFret))
+				{
+					festivalFret = ((Component)__instance).gameObject.AddComponent<FestivalFret>();
+				}
+				festivalFret.Build(__instance);
 				TrackDeco.Ensure(componentInParent);
 			}
 		}

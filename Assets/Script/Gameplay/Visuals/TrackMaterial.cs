@@ -200,6 +200,61 @@ namespace YARG.Gameplay.Visuals
                 _originalSideParallax = _material.GetFloat(_sideParallaxProperty);
                 _originalSideWaviness = _material.GetFloat(_sideWavinessProperty);
             }
+
+            // YARG iOS port: in portrait the camera stands further back and sees past the near
+            // end of the board, so the board (and its side rails) is stretched back towards the
+            // camera to reach the bottom of the screen. Its far end stays where it was, and the
+            // scroll is slowed to match, so the pattern still moves with the notes.
+            if (Screen.height > Screen.width)
+            {
+                _scrollStretch = StretchNearEnd(_trackMesh);
+                foreach (var trim in _trackTrims)
+                {
+                    StretchNearEnd(trim);
+                }
+            }
+        }
+
+        private const float PORTRAIT_NEAR_EXTENSION = 10f;
+        private float _scrollStretch = 1f;
+
+        private static float StretchNearEnd(MeshRenderer renderer)
+        {
+            if (renderer == null)
+            {
+                return 1f;
+            }
+            var t = renderer.transform;
+            var bounds = renderer.bounds;
+            float length = bounds.size.z;
+            if (length <= 0.01f)
+            {
+                return 1f;
+            }
+            float stretch = (length + PORTRAIT_NEAR_EXTENSION) / length;
+
+            // The local axis that runs along the highway.
+            int axis = 0;
+            float best = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                var local = Vector3.zero;
+                local[i] = 1f;
+                float along = Mathf.Abs((t.rotation * local).z);
+                if (along > best)
+                {
+                    best = along;
+                    axis = i;
+                }
+            }
+            var scale = t.localScale;
+            scale[axis] *= stretch;
+            t.localScale = scale;
+
+            // Keep the far end in place.
+            float farBefore = bounds.max.z;
+            t.position += Vector3.forward * (farBefore - renderer.bounds.max.z);
+            return stretch;
         }
 
         public void Initialize(HighwayPreset highwayPreset)
@@ -251,7 +306,7 @@ namespace YARG.Gameplay.Visuals
 
         public void SetTrackScroll(double time, float noteSpeed)
         {
-            float position = (float) time * noteSpeed / 4f;
+            float position = (float) time * noteSpeed / 4f / _scrollStretch;
             _material.SetFloat(_scrollProperty, position);
         }
 

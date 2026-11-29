@@ -443,7 +443,7 @@ internal static class Shapes
 		return Cache[text] = M.Build("Festival " + text);
 	}
 
-	public static Mesh EdgeLight(float side)
+	public static Mesh EdgeLight(float side, float near = -2.7f)
 	{
 		//IL_0092: Unknown result type (might be due to invalid IL or missing references)
 		//IL_009d: Unknown result type (might be due to invalid IL or missing references)
@@ -455,7 +455,8 @@ internal static class Shapes
 		//IL_00e1: Unknown result type (might be due to invalid IL or missing references)
 		float[,] rows = new float[9, 6]
 		{
-			{ -2.7f, 0.2f, 0f, 0.9f, 0.76f, 0.96f },
+			// iOS port: in portrait the board runs on below the frets, and so does the glow.
+			{ near, 0.2f, near < -2.7f ? 0.34f : 0f, 0.9f, 0.76f, 0.96f },
 			{ -2f, 0.24f, 0.34f, 0.92f, 0.76f, 0.94f },
 			{ -1f, 0.3f, 0.48f, 0.96f, 0.74f, 0.84f },
 			{ 0.2f, 0.36f, 0.62f, 1f, 0.7f, 0.62f },

@@ -56,6 +56,10 @@ internal sealed class FestivalFret : SkinPart
 
 	private int _nextSpark;
 
+	private float _sustainSparkWait;
+
+	private const float SUSTAIN_SPARK_EVERY = 0.035f;
+
 	private static Material _sparkMat;
 
 	private readonly List<Renderer> _effects = new List<Renderer>();
@@ -366,6 +370,29 @@ internal sealed class FestivalFret : SkinPart
 			{
 				PaintBurst();
 			}
+		}
+		// iOS port: a held note keeps sparking (a few sparks at a time) along with its glow.
+		if (Sustained && On)
+		{
+			_sustainSparkWait -= deltaTime;
+			if (_sustainSparkWait <= 0f)
+			{
+				_sustainSparkWait = SUSTAIN_SPARK_EVERY;
+				int next = _nextSpark;
+				_nextSpark = (_nextSpark + 1) % 18;
+				if ((Object)(object)_spark[next] != (Object)null)
+				{
+					float side = Random.Range(-1f, 1f);
+					_vel[next] = new Vector3(side * Random.Range(0.4f, 1.1f), Random.Range(0.8f, 1.7f), Random.Range(-0.1f, 0.2f));
+					_lifeMax[next] = (_life[next] = Random.Range(0.14f, 0.26f));
+					_spark[next].localPosition = new Vector3(Random.Range(-0.12f, 0.12f), 0.03f, Random.Range(-0.02f, 0.02f));
+					((Component)_spark[next]).gameObject.SetActive(true);
+				}
+			}
+		}
+		else
+		{
+			_sustainSparkWait = 0f;
 		}
 		for (int i = 0; i < 18; i++)
 		{

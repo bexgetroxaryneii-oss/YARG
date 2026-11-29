@@ -744,6 +744,10 @@ internal static class Hud
 			val7 = new Vector3(scale, scale, 1f);
 			((Transform)_left).localScale = val7;
 			val8 = new Vector2(safeLeft + PORTRAIT_SIDE + _panelSwing, top);
+			// The free space right of the song card (for the logo).
+			PortraitCardRight = safeLeft + PORTRAIT_SIDE + 620f * scale;
+			PortraitCardCentreY = top - num7 * scale * 0.155f;
+			PortraitCanvasWidth = canvasWidth;
 		}
 		if (_left.anchoredPosition != val8)
 		{
@@ -1113,6 +1117,9 @@ internal static class Hud
 	private static float _footLeft = float.NaN;
 	private static float _panelSwing;
 	private const float PORTRAIT_TOP_GAP = 90f;
+	internal static float PortraitCardRight = float.NaN;
+	internal static float PortraitCardCentreY;
+	internal static float PortraitCanvasWidth;
 	private const float PORTRAIT_SIDE = 30f;
 	private const float PORTRAIT_PANEL_SHARE = 0.72f;
 	private static float _introSwing;

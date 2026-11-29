@@ -7,7 +7,9 @@ namespace YARG.Gameplay.Visuals
     public abstract class TrackElement<TPlayer> : BaseElement
         where TPlayer : TrackPlayer
     {
-        protected const float REMOVE_POINT = -4f;
+        // YARG iOS port: in portrait the board shows further below the frets (down to about
+        // z = -14), so elements are kept until they leave the screen there.
+        protected static float REMOVE_POINT => Screen.height > Screen.width ? -15f : -4f;
 
         protected TPlayer Player { get; private set; }
 

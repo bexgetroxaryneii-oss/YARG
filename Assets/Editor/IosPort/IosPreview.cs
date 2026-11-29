@@ -135,6 +135,8 @@ namespace YARG.Editor.IosPort
                     return Dump(arg);
                 case "find":
                     return Find(arg);
+                case "objects":
+                    return Objects(arg);
                 case "canvases":
                     return Canvases();
                 case "addsongs":
@@ -371,6 +373,24 @@ namespace YARG.Editor.IosPort
                         sb.AppendLine("   ^ " + Describe(p));
                     }
                 }
+            }
+            return sb.Length == 0 ? "nothing named " + namePart : sb.ToString();
+        }
+
+        private static string Objects(string namePart)
+        {
+            var sb = new StringBuilder();
+            foreach (var t in Resources.FindObjectsOfTypeAll<Transform>())
+            {
+                if (!t.gameObject.scene.IsValid() || t is RectTransform ||
+                    t.name.IndexOf(namePart, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                var r = t.GetComponent<Renderer>();
+                sb.AppendLine($"{GetPath(t)} active={t.gameObject.activeInHierarchy} layer={LayerMask.LayerToName(t.gameObject.layer)} " +
+                    $"pos={t.position} scale={t.lossyScale} rot={t.rotation.eulerAngles}" +
+                    (r ? $" renderer={r.enabled} bounds={r.bounds.center}/{r.bounds.size} mat={(r.sharedMaterial ? r.sharedMaterial.shader.name : "none")}" : ""));
             }
             return sb.Length == 0 ? "nothing named " + namePart : sb.ToString();
         }

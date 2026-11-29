@@ -49,6 +49,7 @@ namespace YARG.Menu
                 }
                 _laidOut = portrait;
 
+                RestoreOptions();
                 foreach (var (rect, state) in _saved)
                 {
                     if (rect != null)
@@ -92,9 +93,49 @@ namespace YARG.Menu
                         rect.offsetMax = offMax;
                         rect.localScale = Vector3.one * SCALE;
                         rect.offsetMax = new Vector2(offMax.x - size.x * (1f - 1f / SCALE), offMax.y);
-                        rect.offsetMin = new Vector2(offMin.x, offMin.y + size.y * (1f - 1f / SCALE));
+                        rect.offsetMin = new Vector2(offMin.x, offMin.y + size.y * (1f - 1f / SCALE) + BOTTOM_GAP);
+
+                        // The options fill the panel down to the help bar, in larger type.
+                        if (child.Find("Container/Inner Container") is { } options &&
+                            options.GetComponent<VerticalLayoutGroup>() is { } group)
+                        {
+                            _groups[group] = (group.childControlHeight, group.childForceExpandHeight);
+                            group.childControlHeight = true;
+                            group.childForceExpandHeight = true;
+                            foreach (var text in options.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                            {
+                                _texts[text] = text.fontSize;
+                                text.fontSize *= OPTION_TEXT_SCALE;
+                            }
+                        }
                     }
                 }
+            }
+
+            private const float OPTION_TEXT_SCALE = 1.35f;
+            private const float BOTTOM_GAP = 40f;
+            private readonly Dictionary<VerticalLayoutGroup, (bool control, bool expand)> _groups = new();
+            private readonly Dictionary<TMPro.TMP_Text, float> _texts = new();
+
+            private void RestoreOptions()
+            {
+                foreach (var (group, state) in _groups)
+                {
+                    if (group != null)
+                    {
+                        group.childControlHeight = state.control;
+                        group.childForceExpandHeight = state.expand;
+                    }
+                }
+                foreach (var (text, size) in _texts)
+                {
+                    if (text != null)
+                    {
+                        text.fontSize = size;
+                    }
+                }
+                _groups.Clear();
+                _texts.Clear();
             }
         }
 
