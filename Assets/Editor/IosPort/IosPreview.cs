@@ -118,6 +118,13 @@ namespace YARG.Editor.IosPort
                 case "geometry":
                     YARG.Input.Touch.TouchTapLanes.LogGeometry = true;
                     return "will log on the next touch";
+                case "touchbot":
+                    if (arg == "on" || arg == "off")
+                    {
+                        YARG.Input.Touch.TouchTapLanes.TestBotOn = arg == "on";
+                        YARG.Input.Touch.TouchTapLanes.Injected.Clear();
+                    }
+                    return YARG.Input.Touch.TouchTapLanes.TestBotOn + ": " + YARG.Input.Touch.TouchTapLanes.TestBotStatus;
                 case "fingers":
                     return Fingers(arg);
                 case "log":

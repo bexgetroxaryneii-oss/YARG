@@ -90,6 +90,150 @@ namespace YARG.Input.Touch
         /// <summary>Editor preview: log the projected highway once.</summary>
         public static bool LogGeometry;
 
+#if UNITY_EDITOR
+        // ---- Touch test bot (editor preview) ----
+        // Plays through the touch lanes like two thumbs: a chord is held as its lowest fret plus
+        // one higher fret (the chord shortcut), rocking the upper finger between the chord's
+        // higher frets on repeated chords. Shows that the shortcut and the re-taps hit.
+
+        public static bool TestBotOn;
+        public static string TestBotStatus = "not running";
+        private int _botNoteIndex = -1;
+        private int _botRock;
+
+        private void DriveTestBot(GuitarNote next, double untilNext, int noteIndex)
+        {
+            const double LEAD = 0.015;
+            if (next == null)
+            {
+                Injected.Clear();
+                return;
+            }
+
+            if (noteIndex != _botNoteIndex && untilNext <= LEAD)
+            {
+                _botNoteIndex = noteIndex;
+                int need = FretMask(next);
+                if (need == 0)
+                {
+                    // Open / let-go: lift everything, then a fresh tap.
+                    Injected.Clear();
+                    Injected[4000 + noteIndex] = LaneCenter(2);
+                }
+                else
+                {
+                    var lanes = new List<int>();
+                    for (int lane = 0; lane < 5; lane++)
+                    {
+                        if ((need & (1 << lane)) != 0)
+                        {
+                            lanes.Add(lane);
+                        }
+                    }
+
+                    int lowest = lanes[0];
+                    // Lowest fret: the same finger while it stays the lowest.
+                    foreach (int id in new List<int>(Injected.Keys))
+                    {
+                        if (id != 3000 + lowest && !(id >= 3100 && id < 4000))
+                        {
+                            Injected.Remove(id);
+                        }
+                    }
+                    Injected[3000 + lowest] = LaneCenter(lowest);
+
+                    // Upper finger: triples and up rock (slide) between the chord's higher frets;
+                    // a double note's single upper fret is lifted and tapped again instead.
+                    foreach (int id in new List<int>(Injected.Keys))
+                    {
+                        if (id >= 3100 && id < 4000)
+                        {
+                            Injected.Remove(id);
+                        }
+                    }
+                    if (lanes.Count > 2)
+                    {
+                        int upper = lanes[1 + _botRock++ % (lanes.Count - 1)];
+                        Injected[3100] = LaneCenter(upper);
+                    }
+                    else if (lanes.Count == 2)
+                    {
+                        Injected[3200 + noteIndex % 500] = LaneCenter(lanes[1]);
+                    }
+                }
+            }
+
+            var stats = _player.Engine.BaseStats;
+            TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}";
+        }
+
+        // Touch markers (editor preview): a circle where each finger is, in its lane's colour.
+        private static readonly Color[] LANE_COLORS =
+        {
+            new(0.2f, 0.9f, 0.3f), new(1f, 0.25f, 0.25f), new(1f, 0.9f, 0.2f),
+            new(0.25f, 0.55f, 1f), new(1f, 0.6f, 0.15f),
+        };
+        private readonly List<UnityEngine.UI.Image> _markers = new();
+
+        private void ShowTouchMarkers()
+        {
+            var parent = _surface.transform.parent as RectTransform;
+            int used = 0;
+            foreach (var (id, position) in _surface.Pointers)
+            {
+                if (used == _markers.Count)
+                {
+                    var go = new GameObject("Touch Marker", typeof(RectTransform));
+                    var rect = (RectTransform) go.transform;
+                    rect.SetParent(parent, false);
+                    rect.sizeDelta = new Vector2(110f, 110f);
+                    var image = YARG.Menu.IosTouchStyle.AddRoundedImage(go, Color.white);
+                    image.raycastTarget = false;
+                    var ring = YARG.Menu.IosTouchStyle.AddRoundedImage(
+                        new GameObject("Core", typeof(RectTransform)), Color.white);
+                    ring.rectTransform.SetParent(rect, false);
+                    ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                    ring.rectTransform.sizeDelta = new Vector2(46f, 46f);
+                    ring.raycastTarget = false;
+                    _markers.Add(image);
+                }
+
+                var marker = _markers[used++];
+                marker.gameObject.SetActive(true);
+                marker.transform.SetAsLastSibling();
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out var local);
+                var markerRect = marker.rectTransform;
+                markerRect.anchorMin = markerRect.anchorMax = new Vector2(0.5f, 0.5f);
+                markerRect.anchoredPosition = local;
+                int lane = _touchLanes.TryGetValue(id, out int l) ? l : -1;
+                var color = lane >= 0 ? LANE_COLORS[lane] : Color.white;
+                marker.color = new Color(color.r, color.g, color.b, 0.45f);
+            }
+
+            for (int i = used; i < _markers.Count; i++)
+            {
+                _markers[i].gameObject.SetActive(false);
+            }
+        }
+
+        private Vector2 LaneCenter(int lane)
+        {
+            if (_highways == null)
+            {
+                _highways = FindAnyObjectByType<YARG.Gameplay.Visuals.HighwayCameraRendering>();
+            }
+            var camera = _player.TrackCamera;
+            float halfWidth = TrackPlayer.TRACK_WIDTH / 2f;
+            float x = -halfWidth + (lane + 0.5f) * TrackPlayer.TRACK_WIDTH / _frets.Length;
+            var world = _player.transform.position + new Vector3(x, 0f, TrackPlayer.STRIKE_LINE_POS + 0.3f);
+            if (_highways != null && _highways.TryWorldToScreen(camera, world, out var screen))
+            {
+                return screen;
+            }
+            return camera.WorldToScreenPoint(world);
+        }
+#endif
+
         /// <summary>
         /// The touch area: a full-screen invisible UI element behind the overlay's buttons
         /// (so the pause button and the PADS pill still take their own taps). Touches come
@@ -169,6 +313,12 @@ namespace YARG.Input.Touch
             bool newLaneTouch = false;
             _seenTouches.Clear();
             _surface.gameObject.SetActive(true);
+#if UNITY_EDITOR
+            if (TestBotOn)
+            {
+                DriveTestBot(next, untilNext, engine.NoteIndex);
+            }
+#endif
             foreach (var (id, position) in _surface.Pointers)
             {
                 _seenTouches.Add(id);
@@ -204,6 +354,10 @@ namespace YARG.Input.Touch
                 }
             }
 
+#if UNITY_EDITOR
+            ShowTouchMarkers();
+#endif
+
             foreach (int id in _touchLanes.Keys.Where(id => !_seenTouches.Contains(id)).ToList())
             {
                 _touchLanes.Remove(id);
@@ -217,7 +371,8 @@ namespace YARG.Input.Touch
             int need = next != null ? FretMask(next) : 0;
             int output = next != null ? Effective(heldMask, next) : heldMask;
             bool plays = need != 0 && (output & need) == need;
-            bool fingersChanged = heldMask != _lastHeld;
+            // A new finger on a lane (even one already held, a quick re-tap) also counts.
+            bool fingersChanged = heldMask != _lastHeld || newLaneTouch;
 
             if (fingersChanged)
             {
