@@ -7,7 +7,8 @@ using YARG.Settings;
 namespace YARG.Helpers
 {
     /// <summary>
-    /// YARG iOS port: haptic feedback through the iPhone's Taptic Engine
+    /// YARG iOS / Android ports: haptic feedback through the iPhone's Taptic Engine or the
+    /// Android vibration motor. iPhone: the Taptic Engine
     /// (UIImpactFeedbackGenerator, in Classes/IosPort/YargHaptics.m added by
     /// IosPortPostprocess). The strength comes from Settings > Graphics > Haptic Strength
     /// (0 turns it off). Elsewhere these calls do nothing.
@@ -41,8 +42,52 @@ namespace YARG.Helpers
 
 #if UNITY_IOS && !UNITY_EDITOR
             YargHapticImpact(Mathf.Clamp01(kind == Kind.Strong ? strength * 1.3f : strength), (int) kind);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            AndroidVibrate(kind, strength);
 #endif
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private static AndroidJavaObject _vibrator;
+        private static AndroidJavaClass _effects;
+        private static bool _vibratorFailed;
+
+        /// <summary>
+        /// Android port: a short one-shot vibration whose strength follows the slider
+        /// (VibrationEffect, Android 8+).
+        /// </summary>
+        private static void AndroidVibrate(Kind kind, float strength)
+        {
+            if (_vibratorFailed)
+            {
+                return;
+            }
+            try
+            {
+                if (_vibrator == null)
+                {
+                    using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                    using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                    _vibrator = activity.Call<AndroidJavaObject>("getSystemService", "vibrator");
+                    _effects = new AndroidJavaClass("android.os.VibrationEffect");
+                }
+                long milliseconds = kind == Kind.Strong ? 32 : 14;
+                int amplitude = Mathf.Clamp(Mathf.RoundToInt((kind == Kind.Strong ? strength * 1.3f : strength) * 255f), 1, 255);
+                using var effect = _effects.CallStatic<AndroidJavaObject>("createOneShot", milliseconds, amplitude);
+                _vibrator.Call("vibrate", effect);
+            }
+            catch (System.Exception)
+            {
+                _vibratorFailed = true;
+            }
+
+            // Never true: makes Unity add the VIBRATE permission to the app.
+            if (strength > 100f)
+            {
+                Handheld.Vibrate();
+            }
+        }
+#endif
 
         /// <summary>
         /// A tick for every tap on anything pressable in the UI (menu items, toggles, sliders,

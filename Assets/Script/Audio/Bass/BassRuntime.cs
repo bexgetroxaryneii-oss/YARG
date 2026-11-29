@@ -25,6 +25,11 @@ namespace YARG.Audio.BASS
 #if UNITY_IOS && !UNITY_EDITOR
             // iOS: the add-on is an embedded framework in the app's Frameworks folder.
             string opusLibDirectory = Path.Combine(bassPath, "bassopus.framework", "bassopus");
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // Android: the add-ons are packed with the app's native libraries; BASS finds them by
+            // name. BASS also needs to have been loaded through Java (for its Android audio).
+            LoadAndroidLibraries();
+            string opusLibDirectory = "libbassopus.so";
 #else
             string opusLibDirectory = Path.Combine(bassPath, "bassopus");
 #endif
@@ -165,6 +170,28 @@ namespace YARG.Audio.BASS
             Bass.Free();
             Bass.PluginFree(0);
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        /// <summary>
+        /// Android port: BASS picks up the Java VM (needed for Android's audio output) when it is
+        /// loaded through System.loadLibrary.
+        /// </summary>
+        private static void LoadAndroidLibraries()
+        {
+            foreach (string library in new[] { "bass", "bass_fx", "bassmix", "bassopus" })
+            {
+                try
+                {
+                    using var system = new UnityEngine.AndroidJavaClass("java.lang.System");
+                    system.CallStatic("loadLibrary", library);
+                }
+                catch (System.Exception e)
+                {
+                    YargLogger.LogError($"Failed to load {library}: {e.Message}");
+                }
+            }
+        }
+#endif
 
         private static string GetBassDirectory()
         {

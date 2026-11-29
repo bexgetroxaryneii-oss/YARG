@@ -13,6 +13,10 @@ namespace YARG.Audio.BASS.Native
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_IOS
         private const int RTLD_NOW = 2;
         private const int RTLD_GLOBAL = 8;
+#elif UNITY_ANDROID
+        // Android (bionic) values (YARG Android port).
+        private const int RTLD_NOW = 2;
+        private const int RTLD_GLOBAL = 0x100;
 #endif
 
         private static readonly object _loadLock = new();
@@ -412,6 +416,9 @@ namespace YARG.Audio.BASS.Native
 #elif UNITY_IOS
             // Embedded in the app bundle's Frameworks folder (YARG iOS port).
             return "@rpath/yarg_audio.framework/yarg_audio";
+#elif UNITY_ANDROID
+            // Packed with the app's other native libraries (YARG Android port).
+            return "libyarg_audio.so";
 #else
             return "yarg_audio";
 #endif
@@ -428,6 +435,8 @@ namespace YARG.Audio.BASS.Native
             return MacNative.dlopen(path, RTLD_NOW | RTLD_GLOBAL);
 #elif UNITY_IOS
             return IosNative.dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+#elif UNITY_ANDROID
+            return AndroidNative.dlopen(path, RTLD_NOW | RTLD_GLOBAL);
 #else
             return IntPtr.Zero;
 #endif
@@ -443,6 +452,8 @@ namespace YARG.Audio.BASS.Native
             return MacNative.dlsym(handle, symbol);
 #elif UNITY_IOS
             return IosNative.dlsym(handle, symbol);
+#elif UNITY_ANDROID
+            return AndroidNative.dlsym(handle, symbol);
 #else
             return IntPtr.Zero;
 #endif
@@ -639,6 +650,16 @@ namespace YARG.Audio.BASS.Native
             public static extern IntPtr dlopen(string filename, int flags);
 
             [DllImport("__Internal")]
+            public static extern IntPtr dlsym(IntPtr handle, string symbol);
+        }
+#elif UNITY_ANDROID
+        // Android's dynamic loader (YARG Android port).
+        private static class AndroidNative
+        {
+            [DllImport("libdl.so")]
+            public static extern IntPtr dlopen(string filename, int flags);
+
+            [DllImport("libdl.so")]
             public static extern IntPtr dlsym(IntPtr handle, string symbol);
         }
 #endif

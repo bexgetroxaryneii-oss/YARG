@@ -350,8 +350,11 @@ namespace YARG.Settings
 
         private static bool IsAsioVisible() => IsWindows() && Settings?.OutputMode.Value == AudioOutputMode.Asio;
 
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
         /// <summary>
+        /// YARG Android port: the same Songs folder, in the app's own storage
+        /// (Android/data/com.claudestrife.yargmobile/files/Songs, reachable over USB and the
+        /// Wi-Fi Remote).
         /// YARG iOS port: songs live in Files > On My iPhone > YARG Mobile > Songs (the app's
         /// Documents folder is shared with the Files app). Make sure that folder exists and is a
         /// song folder. Re-sideloading moves the app's container, so a "…/Documents/Songs"
@@ -412,7 +415,7 @@ namespace YARG.Settings
             // If null, recreate
             Settings ??= new SettingContainer();
 
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
             AddIosSongsFolder();
 #endif
 

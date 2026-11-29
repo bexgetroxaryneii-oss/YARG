@@ -162,3 +162,9 @@ __pycache__/
 /Assets/Plugins/iOS/
 /Assets/Plugins/iOS.meta
 Assets/StreamingAssets/ios-build.txt*
+
+# YARG Android port: downloaded/built native libraries (android-port/build-natives.sh)
+/android-port/.work/
+/Assets/Plugins/Android/libs/
+/Assets/Plugins/Android/libs.meta
+/Packages/jp.keijiro.minis/

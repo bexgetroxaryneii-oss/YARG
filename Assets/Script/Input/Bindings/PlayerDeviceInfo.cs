@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
-#if !UNITY_IOS || UNITY_EDITOR
+#if !(UNITY_IOS || UNITY_ANDROID) || UNITY_EDITOR
 using UnityEngine.InputSystem.Switch;
 #endif
 using UnityEngine.InputSystem.Utilities;
@@ -886,7 +886,7 @@ namespace YARG.Input
         // The Switch Pro layout is not compiled into iOS builds (YARG iOS port).
         private static bool IsSwitchPro(InputDevice controller)
         {
-#if !UNITY_IOS || UNITY_EDITOR
+#if !(UNITY_IOS || UNITY_ANDROID) || UNITY_EDITOR
             return controller is SwitchProControllerHID;
 #else
             return false;

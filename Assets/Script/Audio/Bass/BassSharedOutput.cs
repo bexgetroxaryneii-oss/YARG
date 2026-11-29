@@ -52,8 +52,8 @@ namespace YARG.Audio.BASS
                 return device == null ? null : new BassSharedOutput(name, device, router);
             }
 
-#if UNITY_IOS && !UNITY_EDITOR
-            // iOS port: BASS has no "Default" alias device on iOS (that is a desktop-only
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            // iOS / Android ports: BASS has no "Default" alias device on phones (that is a desktop-only
             // config), so the saved "Default" output never matches a device name. Use the
             // system's default route instead (speaker, headphones, Bluetooth, AirPlay).
             int fallback = -1;

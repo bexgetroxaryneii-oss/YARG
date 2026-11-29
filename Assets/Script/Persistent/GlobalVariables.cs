@@ -59,6 +59,11 @@ namespace YARG
 #if UNITY_IOS || YARG_MOBILE_UI
             // iOS port: "YARG iOS Port ver 0.15 (Build N)", N being the CI build number
             // IosPortBuild writes (left out in the editor).
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Android port: "YARG Android Port ver 0.15 (Build N)" (AndroidPortBuild sets the
+            // app version to that text).
+            CurrentVersion = "YARG Android Port ver " + Application.version;
+#else
             CurrentVersion = "YARG iOS Port ver " + IOS_BASE_VERSION;
             try
             {
@@ -72,6 +77,7 @@ namespace YARG
             {
                 // A missing stamp only hides the build number.
             }
+#endif
 #endif
             YargLogger.LogFormatInfo("YARG {0}", CurrentVersion);
 

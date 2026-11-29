@@ -137,6 +137,28 @@ namespace YARG.Editor.IosPort
                     return Find(arg);
                 case "touch":
                     return Touch(arg);
+                case "android":
+                    // Builds the APK after this command returns (the build switches the editor
+                    // to Android and takes a while).
+                    EditorApplication.delayCall += () =>
+                    {
+                        if (Application.isPlaying)
+                        {
+                            EditorApplication.ExitPlaymode();
+                        }
+                        EditorApplication.delayCall += () =>
+                        {
+                            try
+                            {
+                                YARG.Editor.AndroidPort.AndroidPortBuild.BuildApk();
+                            }
+                            catch (Exception e)
+                            {
+                                Debug.LogError("[Android port] Build failed: " + e);
+                            }
+                        };
+                    };
+                    return "building the Android APK";
                 case "objects":
                     return Objects(arg);
                 case "canvases":
