@@ -60,7 +60,23 @@ namespace YARG.Menu.Persistent
         {
             bool hasKeyboardActivity = Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame;
             bool hasMouseActivity = HasMouseActivity();
-            return hasKeyboardActivity || hasMouseActivity;
+            return hasKeyboardActivity || hasMouseActivity || HasTouchActivity();
+        }
+
+        /// <summary>
+        /// YARG mobile port: a finger on the screen counts as activity too (phones have no
+        /// keyboard or mouse, so the menus dimmed after a few minutes and stayed dim).
+        /// </summary>
+        private static bool HasTouchActivity()
+        {
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is Touchscreen touchscreen && touchscreen.press.isPressed)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool HasMouseActivity()

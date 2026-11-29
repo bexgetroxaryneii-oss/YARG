@@ -135,6 +135,8 @@ namespace YARG.Editor.IosPort
                     return Dump(arg);
                 case "find":
                     return Find(arg);
+                case "touch":
+                    return Touch(arg);
                 case "objects":
                     return Objects(arg);
                 case "canvases":
@@ -375,6 +377,40 @@ namespace YARG.Editor.IosPort
                 }
             }
             return sb.Length == 0 ? "nothing named " + namePart : sb.ToString();
+        }
+
+        /// <summary>Presses the simulated touchscreen for a fifth of a second (a real finger, as far as the game is concerned).</summary>
+        private static string Touch(string arg)
+        {
+            var xy = arg.Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var screen = UnityEngine.InputSystem.Touchscreen.current;
+            if (!Application.isPlaying || screen == null)
+            {
+                return "no touchscreen";
+            }
+            var position = new Vector2(xy[0], Screen.height - xy[1]);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(screen, new UnityEngine.InputSystem.LowLevel.TouchState
+            {
+                touchId = 77, phase = UnityEngine.InputSystem.TouchPhase.Began, position = position,
+            });
+            double release = EditorApplication.timeSinceStartup + 0.2;
+            void Release()
+            {
+                if (EditorApplication.timeSinceStartup < release)
+                {
+                    return;
+                }
+                EditorApplication.update -= Release;
+                if (screen.added)
+                {
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(screen, new UnityEngine.InputSystem.LowLevel.TouchState
+                    {
+                        touchId = 77, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = position,
+                    });
+                }
+            }
+            EditorApplication.update += Release;
+            return $"touching {screen.displayName} at {position}";
         }
 
         private static string Objects(string namePart)
