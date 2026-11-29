@@ -612,6 +612,9 @@ internal static class Hud
 			_title.Set(text2);
 			_artist.Set(text4);
 			_introTitle.Set(text2.ToUpperInvariant());
+			_highwayShownAt = float.NaN;
+			_badgeX = float.NaN;
+			_highwaySettled = false;
 			_introArtist.Set(text4);
 			int bars = 0;
 			if (flag2)
@@ -634,8 +637,11 @@ internal static class Hud
 		float num6 = Mathf.Clamp01((float)(3.5 - songTime));
 		// iOS port: a 1-2 - the song title swings off to the left, then the panel swings in from
 		// the left edge into place. No fades.
-		float exit = Mathf.Clamp01((float)((songTime - 2.6) / 0.4));
-		float enter = Mathf.Clamp01((float)((songTime - 3.0) / 0.45));
+		// Timed from the moment the highway appears: the title flies off as it swings up, and
+		// the panel is in place before it settles.
+		float sinceHighway = float.IsNaN(_highwayShownAt) ? -1f : Time.unscaledTime - _highwayShownAt;
+		float exit = Mathf.Clamp01(sinceHighway / 0.3f);
+		float enter = Mathf.Clamp01((sinceHighway - 0.25f) / 0.35f);
 		float settle = 1f + 2.2f * Mathf.Pow(enter - 1f, 3f) + 1.2f * Mathf.Pow(enter - 1f, 2f); // Ease out, small overshoot.
 		_introSwing = -1600f * exit * exit * exit;                                              // Ease in: speeds off.
 		_introGroup.alpha = exit < 1f ? 1f : 0f;
@@ -881,6 +887,7 @@ internal static class Hud
 			((Graphic)PerfSeg[n]).color = Color.Lerp(new Color(0.55f, 0.55f, 0.85f, 0.16f), val13, num38);
 		}
 		int num39 = 0;
+		_badgeX = float.NaN;
 		for (int num40 = 0; num40 < players.Count || num40 < Strikes.Count; num40++)
 		{
 			BasePlayer val14 = ((num40 < players.Count) ? players[num40] : null);
@@ -892,7 +899,6 @@ internal static class Hud
 				val16 = _hcr.GetTrackPositionScreenSpace(val14.HighwayIndex, 0f, 0f, (float?)null);
 				val17 = _hcr.GetTrackPositionScreenSpace(val14.HighwayIndex, 1f, 0f, (float?)null);
 				// iOS port: the highway's real strike line, and the multiplier badge's spot.
-				_badgeX = float.NaN;
 				if (IosEdges(val15, out var strikeLeft, out var strikeRight, out _, out float footRight))
 				{
 					val16 = strikeLeft;
@@ -923,6 +929,19 @@ internal static class Hud
 			HideYargHud(val15);
 			DrawStrike(strike, val14, Mathf.Min(val16.Value.x, val17.Value.x) * num3 + num41 / 2f, num42, num41, num, num2);
 			num39++;
+			if (float.IsNaN(_highwayShownAt))
+			{
+				_highwayShownAt = Time.unscaledTime;
+				_settledFrames = 0;
+				_highwaySettled = false;
+			}
+			if (num40 == 0 && !_highwaySettled)
+			{
+				// Settled once the strike line has stopped moving for a few frames.
+				_settledFrames = Mathf.Abs(num42 - _lastStrikeY) < 0.5f ? _settledFrames + 1 : 0;
+				_lastStrikeY = num42;
+				_highwaySettled = _settledFrames >= 6;
+			}
 		}
 		if (num39 == 0 && _trackTucked)
 		{
@@ -1082,6 +1101,12 @@ internal static class Hud
 	private static float _footLeft = float.NaN;
 	private static float _panelSwing;
 	private static float _introSwing;
+	private static float _highwayShownAt = float.NaN;
+	private static bool _highwaySettled;
+	private static Vector3 _lastSpot = new Vector3(float.NaN, float.NaN, float.NaN);
+	private static int _settledFrames;
+	private static float _lastStrikeY;
+	internal const float LOGO_START_Y = 0.27f * 1080f;
 
 	/// <summary>
 	/// iOS port: the space right of the highway, in the lower half (canvas units of the HUD), where
@@ -1090,8 +1115,36 @@ internal static class Hud
 	internal static bool LogoSpot(out Transform parent, out Vector2 centre, out float width)
 	{
 		parent = (Object)(object)_root != (Object)null ? _root.transform : null;
-		centre = new Vector2(_badgeX, _badgeY);
-		width = _badgeSize * 1.5f;
+		// Before the highway appears: no spot (the logo waits at the bottom centre). From the
+		// moment it appears the logo heads for its spot straight away, so the highway never
+		// touches it: the spot it settled in last time (or an estimate), then the exact one
+		// once this highway has settled.
+		if (_highwaySettled && !float.IsNaN(_badgeX))
+		{
+			_lastSpot = new Vector3(_badgeX, _badgeY, _badgeSize);
+		}
+		if (float.IsNaN(_highwayShownAt))
+		{
+			centre = new Vector2(float.NaN, LOGO_START_Y);
+			width = float.IsNaN(_lastSpot.z) ? 330f * 1.5f : _lastSpot.z * 1.5f;
+		}
+		else if (_highwaySettled && !float.IsNaN(_badgeX))
+		{
+			centre = new Vector2(_badgeX, _badgeY);
+			width = _badgeSize * 1.5f;
+		}
+		else if (!float.IsNaN(_lastSpot.x))
+		{
+			centre = new Vector2(_lastSpot.x, _lastSpot.y);
+			width = _lastSpot.z * 1.5f;
+		}
+		else
+		{
+			var canvas = parent as RectTransform;
+			float canvasWidth = canvas != null ? canvas.rect.width : 1920f;
+			centre = new Vector2(canvasWidth * 0.84f, LOGO_START_Y);
+			width = Mathf.Min(canvasWidth * 0.2f, 480f);
+		}
 		return parent != null;
 	}
 

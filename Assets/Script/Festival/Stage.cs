@@ -761,18 +761,30 @@ internal static class Stage
 		// Intro: big in the middle of the screen, then it glides to its spot bottom right. It
 		// waits in the middle until the highway is on screen (and its spot is known).
 		var canvas = parent as RectTransform;
+		// Start: bottom centre, at the height of its spot. The moment the highway appears it
+		// heads for its spot (quick ease-out) so the highway never touches it, then eases into
+		// the exact spot once the highway has settled.
+		Vector2 middle = new Vector2(canvas != null ? canvas.rect.width / 2f : 0f, Hud.LOGO_START_Y);
+		float middleWidth = canvas != null ? Mathf.Min(canvas.rect.width * 0.3f, 640f) : targetWidth;
 		if (float.IsNaN(target.x))
 		{
 			_logoIntroStart = Time.unscaledTime;
-			target = canvas != null ? canvas.rect.size / 2f : Vector2.zero;
+			_logoPos = middle;
+			_logoWidth = middleWidth;
 		}
-		Vector2 middle = canvas != null ? canvas.rect.size / 2f : target;
-		float middleWidth = canvas != null ? Mathf.Min(canvas.rect.width * 0.3f, 640f) : targetWidth;
-		// Snaps over as the highway swings up: a quick ease-out from the moment it appears.
-		float t = Mathf.Clamp01((Time.unscaledTime - _logoIntroStart - LOGO_HOLD) / LOGO_GLIDE);
-		t = 1f - Mathf.Pow(1f - t, 3f);
-		var centre = Vector2.Lerp(middle, target, t);
-		float width = Mathf.Lerp(middleWidth, targetWidth, t);
+		else
+		{
+			float t = Mathf.Clamp01((Time.unscaledTime - _logoIntroStart) / LOGO_GLIDE);
+			t = 1f - Mathf.Pow(1f - t, 3f);
+			var glide = Vector2.Lerp(middle, target, t);
+			float glideWidth = Mathf.Lerp(middleWidth, targetWidth, t);
+			// After the glide, follow the (corrected) spot smoothly.
+			float follow = t >= 1f ? 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime) : 1f;
+			_logoPos = Vector2.Lerp(_logoPos, glide, follow);
+			_logoWidth = Mathf.Lerp(_logoWidth, glideWidth, follow);
+		}
+		var centre = _logoPos;
+		float width = _logoWidth;
 
 		foreach (var image in new[] { _haze, _logo })
 		{
@@ -783,7 +795,9 @@ internal static class Stage
 	}
 
 	private const float LOGO_HOLD = 0f;
-	private const float LOGO_GLIDE = 0.45f;
+	private const float LOGO_GLIDE = 0.3f;
+	private static Vector2 _logoPos;
+	private static float _logoWidth;
 	private static Image _movedLogo;
 	private static Image _movedHaze;
 	private static float _logoIntroStart;
