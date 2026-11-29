@@ -9,6 +9,7 @@ namespace YARG.Menu
     /// YARG iOS port: which screens may turn to portrait. The main menu, the music library,
     /// difficulty select, loading and gameplay (with its pause menu) follow the phone; the
     /// settings and the other large menus stay landscape, turning the screen back if needed.
+    /// A song stays in the orientation it started in until it is left.
     /// </summary>
     public sealed class OrientationRules : MonoBehaviour
     {
@@ -20,7 +21,6 @@ namespace YARG.Menu
             MenuManager.Menu.DifficultySelect,
         };
 
-        private bool? _portraitAllowed;
         private int _forceFrames;
 
 #if (UNITY_IOS && !UNITY_EDITOR) || YARG_MOBILE_UI
@@ -61,18 +61,49 @@ namespace YARG.Menu
             }
         }
 
+        private enum Mode
+        {
+            Any,       // Follows the phone, portrait included.
+            Landscape, // Either landscape.
+            Portrait,  // Held in portrait.
+        }
+
+        private Mode? _mode;
+        private bool? _songInPortrait;
+
+        /// <summary>A song is being played (from loading it to leaving its scene).</summary>
+        private static bool InSong => GlobalVariables.Instance != null && GlobalVariables.Instance.CurrentScene == SceneIndex.Gameplay;
+
         private void LateUpdate()
         {
-            bool allowed = PortraitAllowed;
-            if (allowed != _portraitAllowed)
+            // A song keeps the orientation it started in until it is left.
+            Mode mode;
+            if (InSong)
             {
-                _portraitAllowed = allowed;
-                Screen.autorotateToPortrait = allowed;
-                Screen.autorotateToPortraitUpsideDown = false;
-                Screen.autorotateToLandscapeLeft = true;
-                Screen.autorotateToLandscapeRight = true;
+                _songInPortrait ??= Screen.height > Screen.width;
+                mode = _songInPortrait.Value ? Mode.Portrait : Mode.Landscape;
+            }
+            else
+            {
+                _songInPortrait = null;
+                mode = PortraitAllowed ? Mode.Any : Mode.Landscape;
+            }
 
-                if (!allowed && Screen.height > Screen.width)
+            if (mode != _mode)
+            {
+                _mode = mode;
+                _forceFrames = 0;
+                Screen.autorotateToPortraitUpsideDown = false;
+                Screen.autorotateToPortrait = mode != Mode.Landscape;
+                Screen.autorotateToLandscapeLeft = mode != Mode.Portrait;
+                Screen.autorotateToLandscapeRight = mode != Mode.Portrait;
+
+                if (mode == Mode.Portrait)
+                {
+                    Screen.orientation = ScreenOrientation.Portrait;
+                    return;
+                }
+                if (mode == Mode.Landscape && Screen.height > Screen.width)
                 {
                     // Turn the screen now, then let it follow the phone between the two landscapes.
                     Screen.orientation = ScreenOrientation.LandscapeLeft;
