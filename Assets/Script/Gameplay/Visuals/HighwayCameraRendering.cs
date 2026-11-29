@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RendererUtils;
 using UnityEngine.Rendering.Universal;
@@ -169,6 +170,24 @@ namespace YARG.Gameplay.Visuals
             RecalculateCameraBounds();
         }
 
+        /// <summary>
+        /// The highways are composited over the background through this texture's alpha (the
+        /// background shows around them and their far end fades out), so it needs an alpha
+        /// channel. YARG mobile ports: on Android, DefaultHDR can be RGB111110Float, which has
+        /// none (the background went black and the fade stopped working).
+        /// </summary>
+        private static RenderTextureFormat HighwayOutputFormat()
+        {
+            var format = RenderTextureFormat.DefaultHDR;
+            if (GraphicsFormatUtility.HasAlphaChannel(GraphicsFormatUtility.GetGraphicsFormat(format, false)))
+            {
+                return format;
+            }
+            return SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf)
+                ? RenderTextureFormat.ARGBHalf
+                : RenderTextureFormat.ARGB32;
+        }
+
         private void RecreateHighwayOutputTexture()
         {
             if (HighwaysOutputTexture != null)
@@ -177,7 +196,7 @@ namespace YARG.Gameplay.Visuals
                 HighwaysOutputTexture.DiscardContents();
             }
 
-            var descriptor = new RenderTextureDescriptor(Screen.width, Screen.height, RenderTextureFormat.DefaultHDR, 32, 0);
+            var descriptor = new RenderTextureDescriptor(Screen.width, Screen.height, HighwayOutputFormat(), 32, 0);
 
             HighwaysOutputTexture = new RenderTexture(descriptor);
             if (_highwaysOutput != null)
