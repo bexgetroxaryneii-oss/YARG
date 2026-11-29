@@ -2280,6 +2280,14 @@
                 "Name": "Menu Size",
                 "Description": "Makes menu text and buttons bigger for easier touching (percent of normal size)."
             },
+            "Haptics": {
+                "Name": "Haptics",
+                "Description": "Little taps you feel on menu buttons, note taps, the pause button and Star Power. Turn off to save battery."
+            },
+            "HapticStrength": {
+                "Name": "Haptic Strength",
+                "Description": "How strong the little taps you feel are: menu buttons, note taps, the pause button, Star Power. 0 turns them off."
+            },
             "FestivalTheme": {
                 "Name": "Festival Theme",
                 "Description": "The YARG FESTIVAL look: the Festival logo, the purple and gold stage behind the menus, and Overdrive (Star Power) at any amount. From the Festival Skin mod by Claude Strife - X."

@@ -29,6 +29,33 @@ int BASS_SetEAXParameters(int env, float vol, float decay, float damp)
 { (void) env; (void) vol; (void) decay; (void) damp; return 0; }
 ";
 
+        // Haptics (YARG.Helpers.Haptics): the Taptic Engine's impact feedback at a strength.
+        private const string HAPTICS_SOURCE =
+@"#import <UIKit/UIKit.h>
+
+static UIImpactFeedbackGenerator *yargHaptics[2];
+
+void YargHapticImpact(float intensity, int style)
+{
+    if (style < 0 || style > 1) style = 0;
+    if (yargHaptics[style] == nil)
+    {
+        yargHaptics[style] = [[UIImpactFeedbackGenerator alloc]
+            initWithStyle:(style == 0 ? UIImpactFeedbackStyleLight : UIImpactFeedbackStyleMedium)];
+    }
+    UIImpactFeedbackGenerator *generator = yargHaptics[style];
+    if (@available(iOS 13.0, *))
+    {
+        [generator impactOccurredWithIntensity:intensity];
+    }
+    else
+    {
+        [generator impactOccurred];
+    }
+    [generator prepare];
+}
+";
+
         [PostProcessBuild(1000)]
         public static void OnPostprocessBuild(BuildTarget target, string buildPath)
         {
@@ -86,6 +113,10 @@ int BASS_SetEAXParameters(int env, float vol, float decay, float damp)
             Directory.CreateDirectory(Path.Combine(buildPath, "Classes/IosPort"));
             File.WriteAllText(Path.Combine(buildPath, stubs), BASS_WINDOWS_STUBS);
             project.AddFileToBuild(frameworkTarget, project.AddFile(stubs, stubs, PBXSourceTree.Source));
+
+            const string haptics = "Classes/IosPort/YargHaptics.m";
+            File.WriteAllText(Path.Combine(buildPath, haptics), HAPTICS_SOURCE);
+            project.AddFileToBuild(frameworkTarget, project.AddFile(haptics, haptics, PBXSourceTree.Source));
 
             project.WriteToFile(projectPath);
         }

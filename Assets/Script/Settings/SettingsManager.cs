@@ -183,6 +183,8 @@ namespace YARG.Settings
 #if UNITY_IOS || YARG_MOBILE_UI
                 nameof(Settings.MenuSize),
                 nameof(Settings.FestivalTheme),
+                nameof(Settings.Haptics),
+                nameof(Settings.HapticStrength),
                 nameof(Settings.WifiRemote),
                 nameof(Settings.TouchTapMode),
                 nameof(Settings.TouchAutoStarPower),

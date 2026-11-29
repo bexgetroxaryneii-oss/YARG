@@ -335,6 +335,7 @@ namespace YARG.Input.Touch
                     else
                     {
                         newLaneTouch = true;
+                        YARG.Helpers.Haptics.Play();
                     }
                 }
                 else if (lane >= 0)
@@ -531,6 +532,11 @@ namespace YARG.Input.Touch
             if (engine.CanStarPowerActivate && !engine.BaseStats.IsStarPowerActive)
             {
                 _starPowerPulse = 2; // Pressed for a couple of frames.
+                YARG.Helpers.Haptics.Play(YARG.Helpers.Haptics.Kind.Strong);
+            }
+            else
+            {
+                YARG.Helpers.Haptics.Play();
             }
         }
 

@@ -295,6 +295,10 @@ namespace YARG.Settings
             // Festival theme (YARG.Menu.FestivalTheme), from the Festival Skin mod by Claude Strife.
             public ToggleSetting FestivalTheme { get; } = new(false);
 
+            // iOS port: Taptic Engine feedback strength, percent (0 = off); YARG.Helpers.Haptics.
+            public ToggleSetting Haptics { get; } = new(true);
+            public SliderSetting HapticStrength { get; } = new(60f, 0f, 100f, wholeNumbers: true);
+
             public ToggleSetting PauseOnDeviceDisconnect { get; } = new(true);
             public ToggleSetting PauseOnFocusLoss { get; } = new(true);
             public ToggleSetting PauseOnMenuOpen { get; } = new(true);
