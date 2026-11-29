@@ -169,6 +169,15 @@ namespace YARG.Gameplay.Visuals
 
         public void Initialize(float len)
         {
+            InitializeCore(len);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.SustainPatches.Init(this, len);
+            }
+        }
+
+        private void InitializeCore(float len)
+        {
             _currentLength = len;
             _currentStartZ = 0f;
             UpdateMeshGeometry();
@@ -176,6 +185,15 @@ namespace YARG.Gameplay.Visuals
         }
 
         public void SetState(SustainState state, Color c)
+        {
+            SetStateCore(state, c);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.SustainPatches.State(this, state, c);
+            }
+        }
+
+        private void SetStateCore(SustainState state, Color c)
         {
             _hitState = state;
 

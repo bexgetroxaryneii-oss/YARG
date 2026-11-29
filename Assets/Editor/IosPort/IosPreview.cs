@@ -125,6 +125,8 @@ namespace YARG.Editor.IosPort
                         YARG.Input.Touch.TouchTapLanes.Injected.Clear();
                     }
                     return YARG.Input.Touch.TouchTapLanes.TestBotOn + ": " + YARG.Input.Touch.TouchTapLanes.TestBotStatus;
+                case "set":
+                    return SetSetting(arg);
                 case "fingers":
                     return Fingers(arg);
                 case "log":
@@ -492,6 +494,24 @@ namespace YARG.Editor.IosPort
             }
             ExecuteEvents.Execute(handler, data, ExecuteEvents.endDragHandler);
             return $"dragged {GetPath(handler.transform)}";
+        }
+
+        /// <summary>"set Name value": changes a setting (toggle, slider...) and saves.</summary>
+        private static string SetSetting(string arg)
+        {
+            var parts = arg.Split(' ');
+            var settings = YARG.Settings.SettingsManager.Settings;
+            var property = settings.GetType().GetProperty(parts[0]);
+            if (property == null)
+            {
+                return "no setting " + parts[0];
+            }
+            var setting = property.GetValue(settings);
+            var valueProperty = setting.GetType().GetProperty("Value");
+            object value = Convert.ChangeType(parts[1], valueProperty.PropertyType, System.Globalization.CultureInfo.InvariantCulture);
+            valueProperty.SetValue(setting, value);
+            YARG.Settings.SettingsManager.SaveSettings();
+            return $"{parts[0]} = {valueProperty.GetValue(setting)}";
         }
 
         /// <summary>"fingers x,y x,y ..." (game pixels from the top left); no points lifts them all.</summary>

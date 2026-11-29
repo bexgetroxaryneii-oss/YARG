@@ -2296,6 +2296,10 @@
                 "Name": "Touch Tap Mode",
                 "Description": "Play five-fret guitar on the screen: touch the lower half of the highway, no strumming. Hold a chord's lowest fret and tap any higher one to play the whole chord; holding counts for one repeat. Touch off the highway for Star Power."
             },
+            "TouchMarkers": {
+                "Name": "Touch Markers",
+                "Description": "A soft glow under your fingers on the highway in Touch Tap Mode, in the colour of the fret you are on."
+            },
             "TouchAutoStarPower": {
                 "Name": "Touch Auto Star Power",
                 "Description": "In Touch Tap Mode, Star Power goes off by itself when the bar is full."

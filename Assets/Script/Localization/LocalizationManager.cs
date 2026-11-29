@@ -236,7 +236,13 @@ namespace YARG.Localization
 
         public static bool TryGetLocalizedKey(string key, out string value)
         {
-            return _localizationMap.TryGetValue(key, out value);
+            bool found = _localizationMap.TryGetValue(key, out value);
+            // Festival theme: "Overdrive" for Star Power, "Pad" for the pad chart slot.
+            if (found && YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.TextPatches.Lookup(key, ref value, found);
+            }
+            return found;
         }
     }
 }

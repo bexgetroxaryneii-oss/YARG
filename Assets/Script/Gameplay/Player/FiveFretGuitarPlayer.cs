@@ -613,6 +613,22 @@ namespace YARG.Gameplay.Player
 
         protected override void OnNoteHit(int index, GuitarNote chordParent)
         {
+            try
+            {
+                if (YARG.Menu.FestivalTheme.On)
+                {
+                    ClaudeStrife.FestivalSkin.OpenAnimPatches.BeforeHit(this, chordParent);
+                }
+                OnNoteHitCore(index, chordParent);
+            }
+            finally
+            {
+                ClaudeStrife.FestivalSkin.OpenAnimPatches.AfterHit();
+            }
+        }
+
+        private void OnNoteHitCore(int index, GuitarNote chordParent)
+        {
             base.OnNoteHit(index, chordParent);
 
             if (GameManager.Paused) return;
@@ -623,7 +639,11 @@ namespace YARG.Gameplay.Player
 
                 if (NoteIsFullWidth(note))
                 {
-                    _fretArray.PlayFullWidthHitAnimation();
+                    // Festival skin: a let-go note bursts the frets it lets go of instead.
+                    if (ClaudeStrife.FestivalSkin.OpenAnimPatches.OpenHit())
+                    {
+                        _fretArray.PlayFullWidthHitAnimation();
+                    }
                 }
                 else
                 {

@@ -87,6 +87,138 @@ namespace YARG.Input.Touch
         /// </summary>
         public static readonly Dictionary<int, Vector2> Injected = new();
 
+        // ---- Touch markers: a soft glow under each finger, in its lane's colour ----
+
+        private static readonly Color[] LANE_COLORS =
+        {
+            new(0.3f, 1f, 0.4f), new(1f, 0.35f, 0.35f), new(1f, 0.92f, 0.3f),
+            new(0.35f, 0.65f, 1f), new(1f, 0.65f, 0.25f),
+        };
+        private const float MARKER_SIZE = 150f;
+        private const float MARKER_ALPHA = 0.32f;
+        private const float MARKER_FADE = 0.22f;
+
+        private sealed class Marker
+        {
+            public UnityEngine.UI.Image Image;
+            public float Born;
+            public float Released = -1f;
+            public Color Color;
+        }
+
+        private readonly Dictionary<int, Marker> _markers = new();
+        private readonly List<int> _finished = new();
+        private static Sprite _glow;
+
+        /// <summary>A soft round glow: bright in the middle, fading out to the edge.</summary>
+        private static Sprite Glow
+        {
+            get
+            {
+                if (_glow != null)
+                {
+                    return _glow;
+                }
+                const int size = 128;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                var pixels = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size / 2f, size / 2f)) / (size / 2f);
+                        float a = Mathf.Clamp01(1f - d);
+                        a = a * a * (3f - 2f * a); // Smooth falloff.
+                        pixels[y * size + x] = new Color32(255, 255, 255, (byte) (a * 255));
+                    }
+                }
+                texture.SetPixels32(pixels);
+                texture.Apply(false, true);
+                _glow = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+                return _glow;
+            }
+        }
+
+        private void UpdateMarkers()
+        {
+            bool show = SettingsManager.Settings.TouchMarkers.Value;
+            var parent = _surface.transform.parent as RectTransform;
+            float now = Time.unscaledTime;
+
+            // Fingers down: create or move their markers.
+            if (show)
+            {
+                foreach (var (id, position) in _surface.Pointers)
+                {
+                    if (!_markers.TryGetValue(id, out var marker) || marker.Released >= 0f)
+                    {
+                        if (marker != null)
+                        {
+                            Destroy(marker.Image.gameObject);
+                        }
+                        var go = new GameObject("Touch Marker", typeof(RectTransform));
+                        var image = go.AddComponent<UnityEngine.UI.Image>();
+                        image.sprite = Glow;
+                        image.raycastTarget = false;
+                        image.rectTransform.SetParent(parent, false);
+                        image.rectTransform.anchorMin = image.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                        marker = new Marker { Image = image, Born = now };
+                        _markers[id] = marker;
+                    }
+
+                    int lane = _touchLanes.TryGetValue(id, out int l) ? l : -1;
+                    marker.Color = lane >= 0 ? LANE_COLORS[lane] : Color.white;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out var local);
+                    marker.Image.rectTransform.anchoredPosition = local;
+                }
+            }
+
+            // Markers of lifted fingers fade out.
+            _finished.Clear();
+            foreach (var (id, marker) in _markers)
+            {
+                bool down = false;
+                if (show)
+                {
+                    foreach (var (pid, _) in _surface.Pointers)
+                    {
+                        if (pid == id)
+                        {
+                            down = true;
+                            break;
+                        }
+                    }
+                }
+                if (!down && marker.Released < 0f)
+                {
+                    marker.Released = now;
+                }
+
+                float pop = Mathf.Clamp01((now - marker.Born) / 0.08f);
+                float alpha = MARKER_ALPHA;
+                float scale = Mathf.Lerp(0.7f, 1f, pop);
+                if (marker.Released >= 0f)
+                {
+                    float t = Mathf.Clamp01((now - marker.Released) / MARKER_FADE);
+                    alpha *= 1f - t;
+                    scale *= 1f + 0.35f * t;
+                    if (t >= 1f)
+                    {
+                        _finished.Add(id);
+                    }
+                }
+
+                marker.Image.color = new Color(marker.Color.r, marker.Color.g, marker.Color.b, alpha);
+                marker.Image.rectTransform.sizeDelta = Vector2.one * MARKER_SIZE * scale;
+                marker.Image.transform.SetAsLastSibling();
+            }
+            foreach (int id in _finished)
+            {
+                Destroy(_markers[id].Image.gameObject);
+                _markers.Remove(id);
+            }
+        }
+
         /// <summary>Editor preview: log the projected highway once.</summary>
         public static bool LogGeometry;
 
@@ -165,55 +297,6 @@ namespace YARG.Input.Touch
 
             var stats = _player.Engine.BaseStats;
             TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}";
-        }
-
-        // Touch markers (editor preview): a circle where each finger is, in its lane's colour.
-        private static readonly Color[] LANE_COLORS =
-        {
-            new(0.2f, 0.9f, 0.3f), new(1f, 0.25f, 0.25f), new(1f, 0.9f, 0.2f),
-            new(0.25f, 0.55f, 1f), new(1f, 0.6f, 0.15f),
-        };
-        private readonly List<UnityEngine.UI.Image> _markers = new();
-
-        private void ShowTouchMarkers()
-        {
-            var parent = _surface.transform.parent as RectTransform;
-            int used = 0;
-            foreach (var (id, position) in _surface.Pointers)
-            {
-                if (used == _markers.Count)
-                {
-                    var go = new GameObject("Touch Marker", typeof(RectTransform));
-                    var rect = (RectTransform) go.transform;
-                    rect.SetParent(parent, false);
-                    rect.sizeDelta = new Vector2(110f, 110f);
-                    var image = YARG.Menu.IosTouchStyle.AddRoundedImage(go, Color.white);
-                    image.raycastTarget = false;
-                    var ring = YARG.Menu.IosTouchStyle.AddRoundedImage(
-                        new GameObject("Core", typeof(RectTransform)), Color.white);
-                    ring.rectTransform.SetParent(rect, false);
-                    ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                    ring.rectTransform.sizeDelta = new Vector2(46f, 46f);
-                    ring.raycastTarget = false;
-                    _markers.Add(image);
-                }
-
-                var marker = _markers[used++];
-                marker.gameObject.SetActive(true);
-                marker.transform.SetAsLastSibling();
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out var local);
-                var markerRect = marker.rectTransform;
-                markerRect.anchorMin = markerRect.anchorMax = new Vector2(0.5f, 0.5f);
-                markerRect.anchoredPosition = local;
-                int lane = _touchLanes.TryGetValue(id, out int l) ? l : -1;
-                var color = lane >= 0 ? LANE_COLORS[lane] : Color.white;
-                marker.color = new Color(color.r, color.g, color.b, 0.45f);
-            }
-
-            for (int i = used; i < _markers.Count; i++)
-            {
-                _markers[i].gameObject.SetActive(false);
-            }
         }
 
         private Vector2 LaneCenter(int lane)
@@ -355,9 +438,7 @@ namespace YARG.Input.Touch
                 }
             }
 
-#if UNITY_EDITOR
-            ShowTouchMarkers();
-#endif
+            UpdateMarkers();
 
             foreach (int id in _touchLanes.Keys.Where(id => !_seenTouches.Contains(id)).ToList())
             {

@@ -93,6 +93,15 @@ namespace YARG.Gameplay.Visuals
 
         public void SetColorWithEmission(Color color, Color colorNoStarPower)
         {
+            SetColorWithEmissionCore(color, colorNoStarPower);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.Patches.NoteColored(this, color);
+            }
+        }
+
+        private void SetColorWithEmissionCore(Color color, Color colorNoStarPower)
+        {
             // Deal with color (with star power)
 
             foreach (var info in _coloredMaterialCache)

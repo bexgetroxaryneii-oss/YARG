@@ -75,6 +75,15 @@ namespace YARG.Gameplay.Visuals
 
         public void Initialize(Color top, Color inner, Color particles, Color openParticles)
         {
+            InitializeCore(top, inner, particles, openParticles);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.Patches.FretInit(this);
+            }
+        }
+
+        private void InitializeCore(Color top, Color inner, Color particles, Color openParticles)
+        {
             // Clear so Initialize is safe to re-call for live fret recoloring (e.g. the
             // settings preview's lefty flip); these lists are empty on the first call.
             _topMaterials.Clear();
@@ -248,6 +257,15 @@ namespace YARG.Gameplay.Visuals
 
         public void SetPressed(bool pressed, float value)
         {
+            SetPressedCore(pressed, value);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.Patches.FretPressed(this, value);
+            }
+        }
+
+        private void SetPressedCore(bool pressed, float value)
+        {
             foreach (var material in _innerMaterials)
             {
                 material.SetFloat(_fade, value);
@@ -292,6 +310,15 @@ namespace YARG.Gameplay.Visuals
         }
 
         public void PlayHitAnimation()
+        {
+            PlayHitAnimationCore();
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.Patches.FretHit(this);
+            }
+        }
+
+        private void PlayHitAnimationCore()
         {
             ThemeBind.Animator.SetTrigger(_hit);
         }
@@ -350,6 +377,15 @@ namespace YARG.Gameplay.Visuals
         }
 
         public void SetSustained(bool sustained)
+        {
+            SetSustainedCore(sustained);
+            if (YARG.Menu.FestivalTheme.On)
+            {
+                ClaudeStrife.FestivalSkin.Patches.FretSustained(this, sustained);
+            }
+        }
+
+        private void SetSustainedCore(bool sustained)
         {
             if (sustained)
             {

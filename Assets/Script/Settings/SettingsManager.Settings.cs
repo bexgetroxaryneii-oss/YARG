@@ -291,6 +291,7 @@ namespace YARG.Settings
             // iOS port: touch-screen five-fret guitar (YARG.Input.Touch.TouchTapLanes).
             public ToggleSetting TouchTapMode { get; } = new(true);
             public ToggleSetting TouchAutoStarPower { get; } = new(false);
+            public ToggleSetting TouchMarkers { get; } = new(true);
 
             // Festival theme (YARG.Menu.FestivalTheme), from the Festival Skin mod by Claude Strife.
             public ToggleSetting FestivalTheme { get; } = new(false);

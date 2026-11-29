@@ -67,7 +67,8 @@ namespace YARG.Input.Touch
             _safeArea = NewRect("Safe Area", transform);
             Stretch(_safeArea);
 
-            BuildPads();
+            // The classic on-screen pads are retired: Touch Tap Mode (the highway itself) is the
+            // touch controller, and a connected guitar or gamepad takes over by itself.
             BuildToggle();
             BuildArrow();
             BuildPauseButton();
@@ -76,9 +77,11 @@ namespace YARG.Input.Touch
             _tapLanes = gameObject.AddComponent<TouchTapLanes>();
             _tapLanes.SetSurface((RectTransform) transform);
 
-            // Show the PADS pill for a moment at launch, then tuck it away behind the arrow.
-            _collapseAt = Time.unscaledTime + PILL_FIRST_SHOW;
-            SetPillShown(true, animate: false);
+            // The PADS pill and its arrow are retired: Touch Tap Mode plays on the highway
+            // itself, and the classic pads show by themselves when that mode is off.
+            SetPillShown(false, animate: false);
+            _toggleRect.gameObject.SetActive(false);
+            transform.Find("Pads Arrow").gameObject.SetActive(false);
 
             ApplySafeArea();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -99,10 +102,6 @@ namespace YARG.Input.Touch
                 ApplySafeArea();
             }
 
-            if (_pillShown && Time.unscaledTime >= _collapseAt)
-            {
-                SetPillShown(false, animate: true);
-            }
 
             // The pause button shows during gameplay and hides while the game is paused
             // (the pause menu is tapped directly).
@@ -374,6 +373,10 @@ namespace YARG.Input.Touch
         private void SetVisible(bool visible)
         {
             _visible = visible;
+            if (_pads == null)
+            {
+                return;
+            }
             _pads.alpha = visible ? 1f : 0f;
             _pads.interactable = visible;
             _pads.blocksRaycasts = visible;

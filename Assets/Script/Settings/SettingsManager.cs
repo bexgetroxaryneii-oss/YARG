@@ -188,6 +188,7 @@ namespace YARG.Settings
                 nameof(Settings.WifiRemote),
                 nameof(Settings.TouchTapMode),
                 nameof(Settings.TouchAutoStarPower),
+                nameof(Settings.TouchMarkers),
 #endif
                 nameof(Settings.VSync),
                 nameof(Settings.FpsCap),
