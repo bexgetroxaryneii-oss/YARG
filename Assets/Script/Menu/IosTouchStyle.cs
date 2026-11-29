@@ -114,13 +114,6 @@ namespace YARG.Menu
 #if UNITY_IOS || YARG_MOBILE_UI
             if (root.Find("Menu Options") is RectTransform options)
             {
-                // Left column, top to bottom (above the help bar).
-                options.anchorMin = new Vector2(0f, 0f);
-                options.anchorMax = new Vector2(MENU_COLUMN, 1f);
-                options.pivot = new Vector2(0f, 0.5f);
-                options.offsetMin = new Vector2(MENU_LEFT, MENU_BOTTOM);
-                options.offsetMax = new Vector2(0f, -MENU_TOP);
-
                 var fitter = options.GetComponent<ContentSizeFitter>();
                 if (fitter != null)
                 {
@@ -185,23 +178,12 @@ namespace YARG.Menu
 
             if (root.Find("Logo") is RectTransform logo)
             {
-                logo.anchorMin = logo.anchorMax = new Vector2(1f, 1f);
-                logo.pivot = new Vector2(1f, 1f);
-                logo.anchoredPosition = new Vector2(-SIDE_MARGIN, -LOGO_TOP);
-                logo.localScale = Vector3.one * LOGO_SCALE;
-
                 // The version line ("v0.15 - iOS Build N - ...") right-aligned under the logo,
                 // shrinking to fit instead of running off the screen.
                 if (logo.Find("Version") is RectTransform version)
                 {
-                    version.anchorMin = new Vector2(0f, 0f);
-                    version.anchorMax = new Vector2(1f, 0f);
-                    version.pivot = new Vector2(1f, 1f);
-                    version.offsetMin = new Vector2(-VERSION_EXTRA_WIDTH, -VERSION_HEIGHT);
-                    version.offsetMax = new Vector2(0f, 0f);
                     if (version.GetComponent<TextMeshProUGUI>() is { } versionText)
                     {
-                        versionText.alignment = TextAlignmentOptions.TopRight;
                         versionText.enableAutoSizing = true;
                         versionText.fontSizeMin = 12f;
                         versionText.fontSizeMax = 22f; // Scaled up with the logo.
@@ -218,9 +200,112 @@ namespace YARG.Menu
                     extra.gameObject.SetActive(false);
                 }
             }
+
+            // Positions: landscape or portrait, redone whenever the phone is turned.
+            if (root.GetComponent<MainMenuOrientation>() == null)
+            {
+                root.gameObject.AddComponent<MainMenuOrientation>();
+            }
 #endif
         }
 
+        /// <summary>Lays the main menu out for the current orientation whenever it changes.</summary>
+        private sealed class MainMenuOrientation : MonoBehaviour
+        {
+            private int _laidOut = -1;
+
+            private void LateUpdate()
+            {
+                int portrait = IosMenuLayout.IsPortrait ? 1 : 0;
+                if (portrait != _laidOut)
+                {
+                    _laidOut = portrait;
+                    LayoutMainMenu(transform, portrait == 1);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Landscape: the options fill the left column, the logo sits top right.
+        /// Portrait: the logo is centred in the top quarter and the options are full-width
+        /// cards filling the rest of the screen.
+        /// </summary>
+        private static void LayoutMainMenu(Transform root, bool portrait)
+        {
+            if (root.Find("Menu Options") is RectTransform options)
+            {
+                options.pivot = new Vector2(0f, 0.5f);
+                if (portrait)
+                {
+                    IosMenuLayout.Place(options, new Vector2(0f, 0f), new Vector2(1f, PORTRAIT_MENU_TOP));
+                    options.offsetMin = new Vector2(PORTRAIT_SIDE + 30f, PORTRAIT_MENU_BOTTOM);
+                    options.offsetMax = new Vector2(-PORTRAIT_SIDE, 0f);
+                }
+                else
+                {
+                    IosMenuLayout.Place(options, new Vector2(0f, 0f), new Vector2(MENU_COLUMN, 1f));
+                    options.offsetMin = new Vector2(MENU_LEFT, MENU_BOTTOM);
+                    options.offsetMax = new Vector2(0f, -MENU_TOP);
+                }
+            }
+
+            if (root.Find("Logo") is RectTransform logo)
+            {
+                var version = logo.Find("Version") as RectTransform;
+                var versionText = version != null ? version.GetComponent<TextMeshProUGUI>() : null;
+                if (portrait)
+                {
+                    // Centred in the top quarter, the version line centred under it.
+                    IosMenuLayout.Place(logo, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f));
+                    logo.pivot = new Vector2(0.5f, 0.5f);
+                    logo.anchoredPosition = new Vector2(0f, -(1f - PORTRAIT_MENU_TOP) / 2f * CanvasHeight(logo) + 30f);
+                    logo.localScale = Vector3.one * PORTRAIT_LOGO_SCALE;
+                    if (version != null)
+                    {
+                        version.anchorMin = new Vector2(0f, 0f);
+                        version.anchorMax = new Vector2(1f, 0f);
+                        version.pivot = new Vector2(0.5f, 1f);
+                        version.offsetMin = new Vector2(-VERSION_EXTRA_WIDTH / 2f, -VERSION_HEIGHT);
+                        version.offsetMax = new Vector2(VERSION_EXTRA_WIDTH / 2f, 0f);
+                    }
+                    if (versionText != null)
+                    {
+                        versionText.alignment = TextAlignmentOptions.Top;
+                    }
+                }
+                else
+                {
+                    IosMenuLayout.Place(logo, new Vector2(1f, 1f), new Vector2(1f, 1f));
+                    logo.pivot = new Vector2(1f, 1f);
+                    logo.anchoredPosition = new Vector2(-SIDE_MARGIN, -LOGO_TOP);
+                    logo.localScale = Vector3.one * LOGO_SCALE;
+                    if (version != null)
+                    {
+                        version.anchorMin = new Vector2(0f, 0f);
+                        version.anchorMax = new Vector2(1f, 0f);
+                        version.pivot = new Vector2(1f, 1f);
+                        version.offsetMin = new Vector2(-VERSION_EXTRA_WIDTH, -VERSION_HEIGHT);
+                        version.offsetMax = new Vector2(0f, 0f);
+                    }
+                    if (versionText != null)
+                    {
+                        versionText.alignment = TextAlignmentOptions.TopRight;
+                    }
+                }
+            }
+        }
+
+        /// <summary>The height of the canvas an element is on, in its units.</summary>
+        private static float CanvasHeight(Transform element)
+        {
+            var canvas = element.GetComponentInParent<Canvas>();
+            return canvas != null && canvas.rootCanvas.transform is RectTransform rect ? rect.rect.height : 1920f;
+        }
+
+        private const float PORTRAIT_MENU_TOP = 0.72f; // The options fill the screen below this.
+        private const float PORTRAIT_SIDE = 40f;
+        private const float PORTRAIT_MENU_BOTTOM = 300f; // Above the help bar and the now-playing card.
+        private const float PORTRAIT_LOGO_SCALE = 1.5f;
         private const float MENU_COLUMN = 0.42f; // Width of the options column (screen fraction).
         private const float MENU_LEFT = 70f;
         private const float MENU_TOP = 110f; // Below the status line (FPS, clock).

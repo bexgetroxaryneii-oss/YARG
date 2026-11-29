@@ -71,6 +71,7 @@ namespace YARG.Menu
             _nextScan = Time.unscaledTime + SCAN_INTERVAL;
 
             SwapLogos();
+            CentreLogosInPortrait();
             UpdateBackground();
         }
 
@@ -184,6 +185,27 @@ namespace YARG.Menu
             image.color = original.color;
             original.enabled = false;
             _swappedLogos[original] = go;
+        }
+
+        /// <summary>Portrait: the menu logo is centred in its box (landscape keeps it at the left).</summary>
+        private void CentreLogosInPortrait()
+        {
+            bool portrait = IosMenuLayout.IsPortrait;
+            foreach (var (original, replacement) in _swappedLogos)
+            {
+                if (original == null || replacement == null || original.transform.Find("Version") == null)
+                {
+                    continue;
+                }
+                var rect = (RectTransform) replacement.transform;
+                var anchor = portrait ? new Vector2(0.5f, 1f) : new Vector2(0f, 1f);
+                if (rect.anchorMin != anchor)
+                {
+                    rect.anchorMin = rect.anchorMax = anchor;
+                    rect.pivot = anchor;
+                    rect.anchoredPosition = Vector2.zero;
+                }
+            }
         }
 
         private void RestoreLogos()

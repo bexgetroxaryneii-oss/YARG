@@ -33,6 +33,7 @@ namespace YARG.Menu
             public CanvasScaler Scaler;
             public Vector2 ReferenceResolution;
             public float ScaleFactor;
+            public float Match;
             public readonly List<(RectTransform Rect, Vector2 Min, Vector2 Max)> Fitted = new();
             public readonly HashSet<RectTransform> Known = new();
             public Rect AppliedSafeArea;
@@ -42,6 +43,123 @@ namespace YARG.Menu
         private readonly Dictionary<Canvas, CanvasState> _canvases = new();
         private readonly List<Canvas> _dead = new();
         private float _nextScan;
+
+        public static bool IsPortrait => Screen.height > Screen.width;
+
+        private int _tweakedFor = -1;
+
+        /// <summary>
+        /// Portrait: the version watermark is hidden (it would run into the status line; the
+        /// main menu shows the version under the logo) and the help bar is larger.
+        /// </summary>
+        private void UpdateOrientationTweaks()
+        {
+            int portrait = IsPortrait ? 1 : 0;
+            if (portrait == _tweakedFor)
+            {
+                return;
+            }
+            _tweakedFor = portrait;
+            bool p = portrait == 1;
+
+            foreach (var watermark in FindObjectsByType<YARG.Menu.Persistent.DevWatermark>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                foreach (var text in watermark.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
+                {
+                    text.enabled = !p;
+                }
+            }
+
+            // Help bar: in portrait the music player gets its own black card above the bar (the
+            // bar keeps the buttons), and everything is a little larger.
+            var helpBar = YARG.Menu.Persistent.HelpBar.Instance;
+            if (helpBar != null && helpBar.transform is RectTransform bar)
+            {
+                bar.sizeDelta = new Vector2(bar.sizeDelta.x, p ? HELP_BAR_PORTRAIT : HELP_BAR_LANDSCAPE);
+                if (bar.Find("Button Container") is { } buttons)
+                {
+                    buttons.localScale = Vector3.one * (p ? HELP_BUTTONS_PORTRAIT_SCALE : 1f);
+                }
+                if (bar.Find("Music Player") is RectTransform player)
+                {
+                    _playerLayout ??= (player.anchorMin, player.anchorMax, player.pivot, player.sizeDelta, player.anchoredPosition);
+                    var card = player.Find(PLAYER_CARD) ?? MakePlayerCard(player);
+                    card.gameObject.SetActive(p);
+                    if (p)
+                    {
+                        player.anchorMin = new Vector2(0f, 1f);
+                        player.anchorMax = new Vector2(1f, 1f);
+                        player.pivot = new Vector2(0.5f, 0f);
+                        // Scaled up for touch; the rect is sized so the card still spans the bar.
+                        float scale = PLAYER_PORTRAIT_SCALE;
+                        float width = bar.rect.width;
+                        player.localScale = Vector3.one * scale;
+                        player.sizeDelta = new Vector2((width - 2f * PLAYER_CARD_SIDE) / scale - width, PLAYER_CARD_HEIGHT / scale);
+                        player.anchoredPosition = new Vector2(0f, PLAYER_CARD_GAP);
+                    }
+                    else
+                    {
+                        var (min, max, pivot, size, position) = _playerLayout.Value;
+                        player.anchorMin = min;
+                        player.anchorMax = max;
+                        player.pivot = pivot;
+                        player.sizeDelta = size;
+                        player.anchoredPosition = position;
+                        player.localScale = Vector3.one;
+                    }
+                }
+            }
+        }
+
+        private const string PLAYER_CARD = "[Player Card]";
+        private const float PLAYER_CARD_HEIGHT = 130f;
+        private const float PLAYER_PORTRAIT_SCALE = 1.4f;
+        private const float HELP_BUTTONS_PORTRAIT_SCALE = 1.35f;
+        private const float PLAYER_CARD_GAP = 14f;
+        private const float PLAYER_CARD_SIDE = 60f;
+        private (Vector2, Vector2, Vector2, Vector2, Vector2)? _playerLayout;
+
+        private static Transform MakePlayerCard(RectTransform player)
+        {
+            var card = new GameObject(PLAYER_CARD, typeof(RectTransform));
+            var rect = (RectTransform) card.transform;
+            rect.SetParent(player, false);
+            rect.SetAsFirstSibling();
+            card.AddComponent<LayoutElement>().ignoreLayout = true;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            YARG.Menu.IosTouchStyle.AddRoundedImage(card, new Color(0f, 0f, 0f, 0.92f)).raycastTarget = false;
+            return rect;
+        }
+
+        private const float HELP_BAR_LANDSCAPE = 75f;
+        private const float HELP_BAR_PORTRAIT = 125f;
+
+        /// <summary>
+        /// Sets a menu element's anchors in full-screen terms (before the safe area). Use this
+        /// instead of setting the anchors directly once the element may have been fitted, so a
+        /// layout change (rotation) is kept and fitted again.
+        /// </summary>
+        public static void Place(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            if (_instance == null)
+            {
+                return;
+            }
+            foreach (var state in _instance._canvases.Values)
+            {
+                int index = state.Fitted.FindIndex(f => f.Rect == rect);
+                if (index >= 0)
+                {
+                    state.Fitted[index] = (rect, anchorMin, anchorMax);
+                    Apply(state, Screen.safeArea);
+                    return;
+                }
+            }
+        }
 
         /// <summary>Menu size as a multiplier (1 = YARG's desktop size).</summary>
         public static void SetScale(float scale)
@@ -85,6 +203,8 @@ namespace YARG.Menu
                 _nextScan = Time.unscaledTime + SCAN_INTERVAL;
                 Scan();
             }
+
+            UpdateOrientationTweaks();
 
             var safeArea = Screen.safeArea;
             foreach (var (canvas, state) in _canvases)
@@ -135,6 +255,7 @@ namespace YARG.Menu
                 {
                     state.ReferenceResolution = state.Scaler.referenceResolution;
                     state.ScaleFactor = state.Scaler.scaleFactor;
+                    state.Match = state.Scaler.matchWidthOrHeight;
                 }
 
                 CollectFitted((RectTransform) canvas.transform, state, 0);
@@ -256,6 +377,23 @@ namespace YARG.Menu
             fillRect.anchorMax = Vector2.one;
             fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
 
+            // Below the panel when it sits on the bottom edge (in portrait the safe area lifts it
+            // above the home indicator).
+            if (rect.anchorMin.y <= 0f)
+            {
+                var below = new GameObject("Below", typeof(RectTransform));
+                var belowRect = (RectTransform) below.transform;
+                belowRect.SetParent(fillRect, false);
+                belowRect.anchorMin = new Vector2(0f, 0f);
+                belowRect.anchorMax = new Vector2(1f, 0f);
+                belowRect.pivot = new Vector2(0.5f, 1f);
+                belowRect.sizeDelta = new Vector2(2000f, 1000f);
+                belowRect.anchoredPosition = Vector2.zero;
+                var belowImage = below.AddComponent<Image>();
+                belowImage.color = color;
+                belowImage.raycastTarget = false;
+            }
+
             // Left and right of the panel, far enough out to reach the screen edges.
             for (int side = 0; side < 2; side++)
             {
@@ -305,7 +443,17 @@ namespace YARG.Menu
             {
                 if (state.Scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize)
                 {
-                    state.Scaler.referenceResolution = state.ReferenceResolution / _scale;
+                    if (IsPortrait)
+                    {
+                        // Portrait: sized from the width, as a 1080 x 1920 screen.
+                        state.Scaler.referenceResolution = new Vector2(1080f, 1920f) / _scale;
+                        state.Scaler.matchWidthOrHeight = 0f;
+                    }
+                    else
+                    {
+                        state.Scaler.referenceResolution = state.ReferenceResolution / _scale;
+                        state.Scaler.matchWidthOrHeight = state.Match;
+                    }
                 }
                 else if (state.Scaler.uiScaleMode == CanvasScaler.ScaleMode.ConstantPixelSize)
                 {
@@ -313,12 +461,18 @@ namespace YARG.Menu
                 }
             }
 
-            // Horizontal only: the island and the corners are on the sides in landscape.
-            float left = 0f, right = 1f;
-            if (Screen.width > 0)
+            // Landscape: the island and the corners are on the sides. Portrait: the island is at
+            // the top and the home indicator at the bottom.
+            float left = 0f, right = 1f, bottom = 0f, top = 1f - TOP_INSET;
+            if (Screen.width > 0 && Screen.height > 0)
             {
                 left = safeArea.xMin / Screen.width;
                 right = safeArea.xMax / Screen.width;
+                if (IsPortrait)
+                {
+                    bottom = safeArea.yMin / Screen.height;
+                    top = safeArea.yMax / Screen.height;
+                }
             }
 
             foreach (var (rect, min, max) in state.Fitted)
@@ -329,8 +483,8 @@ namespace YARG.Menu
                 }
 
                 // Also a small gap at the top, so nothing touches the top edge of the screen.
-                rect.anchorMin = new Vector2(Mathf.Lerp(left, right, min.x), min.y * (1f - TOP_INSET));
-                rect.anchorMax = new Vector2(Mathf.Lerp(left, right, max.x), max.y * (1f - TOP_INSET));
+                rect.anchorMin = new Vector2(Mathf.Lerp(left, right, min.x), Mathf.Lerp(bottom, top, min.y));
+                rect.anchorMax = new Vector2(Mathf.Lerp(left, right, max.x), Mathf.Lerp(bottom, top, max.y));
             }
         }
     }
