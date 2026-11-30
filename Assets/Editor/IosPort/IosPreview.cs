@@ -119,8 +119,9 @@ namespace YARG.Editor.IosPort
                     YARG.Input.Touch.TouchTapLanes.LogGeometry = true;
                     return "will log on the next touch";
                 case "touchbot":
-                    if (arg == "on" || arg == "off" || arg == "sweep" || arg == "sloppy" || arg == "sloppysweep" || arg == "chords")
+                    if (arg == "on" || arg == "off" || arg == "sweep" || arg == "sloppy" || arg == "sloppysweep" || arg == "chords" || arg == "holdall" || arg == "holdgreen")
                     {
+                        YARG.Input.Touch.TouchTapLanes.TestBotHold = arg == "holdall" ? 2 : arg == "holdgreen" ? 1 : 0;
                         YARG.Input.Touch.TouchTapLanes.TestBotChords = arg == "chords";
                         YARG.Input.Touch.TouchTapLanes.TestBotSweep = arg.EndsWith("sweep");
                         YARG.Input.Touch.TouchTapLanes.TestBotSloppy = arg.StartsWith("sloppy");

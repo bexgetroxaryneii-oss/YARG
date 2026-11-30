@@ -231,6 +231,11 @@ namespace YARG.Input.Touch
         public static bool TestBotSweep;
         public static bool TestBotSloppy;
         public static bool TestBotChords;
+        /// <summary>0 = off, 1 = hold green, 2 = hold all five lanes.</summary>
+        public static int TestBotHold;
+        private readonly Dictionary<int, int> _botHeldIds = new();
+        private int _botTapId = -1;
+        private double _botPrevTime = double.MinValue;
         private int _botMask = -1;
         public static int SustainDrops;
         private int _botLane = -1;
@@ -258,7 +263,54 @@ namespace YARG.Input.Touch
                 {
                     lane++;
                 }
-                if (TestBotChords)
+                if (TestBotHold != 0)
+                {
+                    // Fingers rest on the held lanes (all five, or just green) and stay down.
+                    // A note starting a run, or one off the held lanes, gets a fresh tap.
+                    int holdMask = TestBotHold == 2 ? 0b11111 : 0b00001;
+                    foreach (var f in _botHeldIds.Where(p => !Injected.ContainsKey(p.Value)).Select(p => p.Key).ToList())
+                    {
+                        _botHeldIds.Remove(f);
+                    }
+                    for (int f = 0; f < _frets.Length; f++)
+                    {
+                        if ((holdMask & (1 << f)) != 0 && !_botHeldIds.ContainsKey(f))
+                        {
+                            _botHeldIds[f] = 7000 + f;
+                            Injected[7000 + f] = LaneCenter(f);
+                        }
+                    }
+                    bool runStart = next.Time - _botPrevTime > AUTO_STRUM_GAP;
+                    bool offHeld = (need & ~holdMask) != 0;
+                    if (runStart || offHeld)
+                    {
+                        int tapLane = lane;
+                        if (offHeld)
+                        {
+                            tapLane = 0;
+                            while ((need & ~holdMask & (1 << tapLane)) == 0)
+                            {
+                                tapLane++;
+                            }
+                        }
+                        if (_botHeldIds.TryGetValue(tapLane, out int oldId))
+                        {
+                            // Lift the resting finger and put it down again.
+                            Injected.Remove(oldId);
+                            int newId = 7100 + noteIndex % 800;
+                            _botHeldIds[tapLane] = newId;
+                            Injected[newId] = LaneCenter(tapLane);
+                        }
+                        else
+                        {
+                            Injected.Remove(_botTapId);
+                            _botTapId = 8000 + noteIndex % 800;
+                            Injected[_botTapId] = LaneCenter(tapLane);
+                        }
+                    }
+                    _botPrevTime = next.Time;
+                }
+                else if (TestBotChords)
                 {
                     // A finger on every fret of the note; a repeated chord is just held (auto
                     // strum), anything else is lifted and tapped fresh.
@@ -521,7 +573,7 @@ namespace YARG.Input.Touch
         /// <summary>How long a tap may wait to be used (the let-go frame).</summary>
         private const float TAP_HOLD_OVER = 0.08f;
         /// <summary>Holding plays repeats of the last note when they follow within this gap.</summary>
-        private const double AUTO_STRUM_GAP = 0.3;
+        private const double AUTO_STRUM_GAP = 0.35;
 
         /// <summary>Taps waiting for a note, oldest first (fast runs can have several).</summary>
         private readonly Queue<float> _pendingTaps = new();
@@ -580,9 +632,12 @@ namespace YARG.Input.Touch
             }
 
             bool tapWaiting = _pendingTaps.Count > 0;
-            // Auto strum: a held finger replays a repeated chord (two frets or more) on the beat,
-            // never early. Single notes always need their own tap.
-            bool autoStrum = held != 0 && IsChord(need) && need == _lastHitMask && untilNext <= 0.0 &&
+            // Hold to strum: in a fast run (a note within AUTO_STRUM_GAP of the last hit), a note
+            // whose lanes all have a finger resting on them plays by itself on the beat, never
+            // early. Hold green and red and a green-red trill plays itself; hold green, tap red,
+            // and every other note is the held one. A run starts with a real tap.
+            bool covered = (need & ~held) == 0;
+            bool autoStrum = held != 0 && covered && untilNext <= 0.0 &&
                 next.Time > _lastHitTime && next.Time - _lastHitTime <= AUTO_STRUM_GAP;
 
             if (noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
@@ -647,6 +702,12 @@ namespace YARG.Input.Touch
                 if (_player != null)
                 {
                     // Preview: report sustains that end early (dropped while they should hold).
+                    _player.Engine.OnNoteMissed += (index, note) =>
+                    {
+                        YARG.Core.Logging.YargLogger.LogInfo(
+                            $"[Touch] missed: #{index} note {note.Time:F3} mask {FretMask(note)} input {_gameManager.InputTime:F3}, " +
+                            $"output {_lastOutput} held {_lastHeld} lastHit {_lastHitMask}@{_lastHitTime:F3} #{_lastHitIndex}");
+                    };
                     _player.Engine.OnSustainEnd += (note, time, finished) =>
                     {
                         if (time < note.TimeEnd - 0.05)
