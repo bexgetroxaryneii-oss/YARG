@@ -104,6 +104,8 @@ namespace YARG.Input.Touch
             public float Born;
             public float Released = -1f;
             public Color Color;
+            /// <summary>When a star power swipe made this marker gold (-1: never).</summary>
+            public float Gold = -1f;
         }
 
         private readonly Dictionary<int, Marker> _markers = new();
@@ -146,10 +148,18 @@ namespace YARG.Input.Touch
             float now = Time.unscaledTime;
 
             // Fingers down: create or move their markers.
-            if (show)
+            foreach (var gone in _goldAt.Where(p => now - p.Value > GOLD_TIME + 1f).Select(p => p.Key).ToList())
+            {
+                _goldAt.Remove(gone);
+            }
             {
                 foreach (var (id, position) in _surface.Pointers)
                 {
+                    // Markers only when the setting is on, but a star power swipe always glows.
+                    if (!show && !_goldAt.ContainsKey(id))
+                    {
+                        continue;
+                    }
                     if (!_markers.TryGetValue(id, out var marker) || marker.Released >= 0f)
                     {
                         if (marker != null)
@@ -168,6 +178,10 @@ namespace YARG.Input.Touch
 
                     int lane = _touchLanes.TryGetValue(id, out int l) ? l : -1;
                     marker.Color = lane >= 0 ? LANE_COLORS[lane] : Color.white;
+                    if (_goldAt.TryGetValue(id, out float goldAt))
+                    {
+                        marker.Gold = goldAt;
+                    }
                     RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out var local);
                     marker.Image.rectTransform.anchoredPosition = local;
                 }
@@ -178,7 +192,6 @@ namespace YARG.Input.Touch
             foreach (var (id, marker) in _markers)
             {
                 bool down = false;
-                if (show)
                 {
                     foreach (var (pid, _) in _surface.Pointers)
                     {
@@ -208,7 +221,16 @@ namespace YARG.Input.Touch
                     }
                 }
 
-                marker.Image.color = new Color(marker.Color.r, marker.Color.g, marker.Color.b, alpha);
+                var color = marker.Color;
+                if (marker.Gold >= 0f)
+                {
+                    // Star power swipe: a big gold flare that settles back to the normal colour.
+                    float gold = Mathf.Clamp01(1f - (now - marker.Gold) / GOLD_TIME);
+                    color = Color.Lerp(color, GOLD, gold);
+                    alpha = Mathf.Lerp(alpha, 0.85f * (marker.Released >= 0f ? alpha / MARKER_ALPHA : 1f), gold);
+                    scale *= 1f + 0.9f * gold;
+                }
+                marker.Image.color = new Color(color.r, color.g, color.b, alpha);
                 marker.Image.rectTransform.sizeDelta = Vector2.one * MARKER_SIZE * scale;
                 marker.Image.transform.SetAsLastSibling();
             }
@@ -233,9 +255,13 @@ namespace YARG.Input.Touch
         public static bool TestBotChords;
         /// <summary>0 = off, 1 = hold green, 2 = hold all five lanes.</summary>
         public static int TestBotHold;
+        public static bool TestBotHuman;
+        private readonly Dictionary<int, int> _humanFingers = new();
+        private int _botNextId = 9000;
         private readonly Dictionary<int, int> _botHeldIds = new();
         private int _botTapId = -1;
         private double _botPrevTime = double.MinValue;
+        private uint _botPrevTick;
         private int _botMask = -1;
         public static int SustainDrops;
         private int _botLane = -1;
@@ -263,7 +289,48 @@ namespace YARG.Input.Touch
                 {
                     lane++;
                 }
-                if (TestBotHold != 0)
+                if (TestBotHuman)
+                {
+                    // Like a person: a finger stays down while the next note still uses its lane,
+                    // fingers come up from lanes it doesn't, new lanes get new fingers; when no
+                    // new finger goes down (same lanes again) one is lifted and tapped again,
+                    // unless the run is fast enough to play itself.
+                    foreach (var f in _humanFingers.Where(p => !Injected.ContainsKey(p.Value)).Select(p => p.Key).ToList())
+                    {
+                        _humanFingers.Remove(f);
+                    }
+                    uint resolution = _gameManager.Chart?.Resolution ?? 480;
+                    bool fast = next.Time - _botPrevTime <= AUTO_STRUM_GAP &&
+                        next.Tick - _botPrevTick <= resolution * AUTO_STRUM_MAX_BEATS;
+                    foreach (var f in _humanFingers.Keys.ToList())
+                    {
+                        if ((need & (1 << f)) == 0)
+                        {
+                            Injected.Remove(_humanFingers[f]);
+                            _humanFingers.Remove(f);
+                        }
+                    }
+                    bool added = false;
+                    for (int f = 0; f < _frets.Length; f++)
+                    {
+                        if ((need & (1 << f)) != 0 && !_humanFingers.ContainsKey(f))
+                        {
+                            _humanFingers[f] = _botNextId++;
+                            Injected[_humanFingers[f]] = LaneCenter(f);
+                            added = true;
+                        }
+                    }
+                    if (!added && !fast && _humanFingers.Count > 0)
+                    {
+                        int f = _humanFingers.Keys.Min();
+                        Injected.Remove(_humanFingers[f]);
+                        _humanFingers[f] = _botNextId++;
+                        Injected[_humanFingers[f]] = LaneCenter(f);
+                    }
+                    _botPrevTime = next.Time;
+                    _botPrevTick = next.Tick;
+                }
+                else if (TestBotHold != 0)
                 {
                     // Fingers rest on the held lanes (all five, or just green) and stay down.
                     // A note starting a run, or one off the held lanes, gets a fresh tap.
@@ -280,7 +347,9 @@ namespace YARG.Input.Touch
                             Injected[7000 + f] = LaneCenter(f);
                         }
                     }
-                    bool runStart = next.Time - _botPrevTime > AUTO_STRUM_GAP;
+                    uint resolution = _gameManager.Chart?.Resolution ?? 480;
+                    bool runStart = next.Time - _botPrevTime > AUTO_STRUM_GAP ||
+                        next.Tick - _botPrevTick > resolution * AUTO_STRUM_MAX_BEATS;
                     bool offHeld = (need & ~holdMask) != 0;
                     if (runStart || offHeld)
                     {
@@ -309,6 +378,7 @@ namespace YARG.Input.Touch
                         }
                     }
                     _botPrevTime = next.Time;
+                    _botPrevTick = next.Tick;
                 }
                 else if (TestBotChords)
                 {
@@ -503,6 +573,14 @@ namespace YARG.Input.Touch
                     }
                 }
 
+                if (lane >= 0 && SwipedUp(id, position) && OnTouchOffHighway(engine))
+                {
+                    // Swipe up: star power. The finger stops holding its fret and glows gold.
+                    lane = -1;
+                    _touchLanes[id] = -1;
+                    _goldAt[id] = Time.unscaledTime;
+                }
+
                 if (lane >= 0)
                 {
                     heldMask |= 1 << lane;
@@ -511,6 +589,12 @@ namespace YARG.Input.Touch
 
             UpdateMarkers();
 
+            foreach (int id in _swipeAnchors.Keys.Where(id => !_seenTouches.Contains(id)).ToList())
+            {
+                _swipeAnchors.Remove(id);
+                _swiped.Remove(id);
+                _goldAt.Remove(id); // Touch ids are reused; the marker keeps its own flare.
+            }
             foreach (int id in _touchLanes.Keys.Where(id => !_seenTouches.Contains(id)).ToList())
             {
                 _touchLanes.Remove(id);
@@ -582,6 +666,7 @@ namespace YARG.Input.Touch
         private int _lastHitMask;
         private double _lastHitTime = double.MinValue;
         private int _lastHitIndex = -1;
+        private uint _lastHitTick;
         private float _lastTapTime = float.MinValue;
         /// <summary>The note an early tap was meant for (it plays on the beat if still held).</summary>
         private double _earlyTapNote = double.NaN;
@@ -596,6 +681,7 @@ namespace YARG.Input.Touch
             _lastHitMask = 0;
             _lastHitTime = double.MinValue;
             _lastHitIndex = -1;
+            _lastHitTick = 0;
             _lastTapTime = float.MinValue;
             _earlyTapNote = double.NaN;
             _openPulse = false;
@@ -650,8 +736,7 @@ namespace YARG.Input.Touch
             bool covered = (need & ~held) == 0;
             bool earlyTapHeld = held != 0 && covered && untilNext <= 0.0 &&
                 System.Math.Abs(next.Time - _earlyTapNote) < 1e-6;
-            bool autoStrum = earlyTapHeld || held != 0 && covered && untilNext <= 0.0 &&
-                next.Time > _lastHitTime && next.Time - _lastHitTime <= AUTO_STRUM_GAP;
+            bool autoStrum = earlyTapHeld || held != 0 && covered && untilNext <= 0.0 && IsFastRun(next);
 
             if (noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
             {
@@ -666,6 +751,7 @@ namespace YARG.Input.Touch
                 }
                 _lastHitMask = need;
                 _lastHitTime = next.Time;
+                _lastHitTick = next.Tick;
                 _lastHitIndex = noteIndex;
                 return need;
             }
@@ -675,6 +761,23 @@ namespace YARG.Input.Touch
         }
 
         private static bool IsChord(int mask) => (mask & (mask - 1)) != 0;
+
+        /// <summary>Hold to strum only in runs faster than 16th notes: 16ths and slower are tapped.</summary>
+        private const double AUTO_STRUM_MAX_BEATS = 0.22; // 1/6 beat (0.167) plays itself, 1/4 (0.25) is tapped
+
+        /// <summary>
+        /// Whether the next note follows the last hit one closely enough to play itself under
+        /// resting fingers: under a 16th note apart (sextuplets, 32nds), and under AUTO_STRUM_GAP.
+        /// </summary>
+        private bool IsFastRun(GuitarNote next)
+        {
+            if (next.Time <= _lastHitTime || next.Time - _lastHitTime > AUTO_STRUM_GAP || next.Tick <= _lastHitTick)
+            {
+                return false;
+            }
+            uint resolution = _gameManager.Chart?.Resolution ?? 480;
+            return next.Tick - _lastHitTick <= resolution * AUTO_STRUM_MAX_BEATS;
+        }
 
         private float _nextSearch;
 
@@ -799,6 +902,41 @@ namespace YARG.Input.Touch
         }
 
         // ---- Star power ----
+
+        /// <summary>How far up a finger must flick to set off star power (about 1 cm).</summary>
+        private const float SWIPE_INCHES = 0.4f;
+        /// <summary>...within this long.</summary>
+        private const float SWIPE_TIME = 0.3f;
+        /// <summary>How long a star power swipe's finger glows gold.</summary>
+        private const float GOLD_TIME = 0.6f;
+        private static readonly Color GOLD = new(1f, 0.78f, 0.2f);
+
+        private readonly Dictionary<int, (Vector2 Position, float Time)> _swipeAnchors = new();
+        private readonly HashSet<int> _swiped = new();
+        private readonly Dictionary<int, float> _goldAt = new();
+
+        /// <summary>A quick, mostly upward flick of a finger (each finger counts once).</summary>
+        private bool SwipedUp(int id, Vector2 position)
+        {
+            float now = Time.unscaledTime;
+            if (_swiped.Contains(id))
+            {
+                return false;
+            }
+            if (!_swipeAnchors.TryGetValue(id, out var anchor) || now - anchor.Time > SWIPE_TIME)
+            {
+                _swipeAnchors[id] = (position, now);
+                return false;
+            }
+            var moved = position - anchor.Position;
+            float distance = (Screen.dpi > 0f ? Screen.dpi : 400f) * SWIPE_INCHES;
+            if (moved.y > distance && moved.y > 2f * Mathf.Abs(moved.x))
+            {
+                _swiped.Add(id);
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>A tap above the highway: sets off star power if it can (true).</summary>
         private bool OnTouchOffHighway(YARG.Core.Engine.BaseEngine engine)

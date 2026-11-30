@@ -119,8 +119,9 @@ namespace YARG.Editor.IosPort
                     YARG.Input.Touch.TouchTapLanes.LogGeometry = true;
                     return "will log on the next touch";
                 case "touchbot":
-                    if (arg == "on" || arg == "off" || arg == "sweep" || arg == "sloppy" || arg == "sloppysweep" || arg == "chords" || arg == "holdall" || arg == "holdgreen")
+                    if (arg == "on" || arg == "off" || arg == "sweep" || arg == "sloppy" || arg == "sloppysweep" || arg == "chords" || arg == "holdall" || arg == "holdgreen" || arg == "human" || arg == "sloppyhuman")
                     {
+                        YARG.Input.Touch.TouchTapLanes.TestBotHuman = arg.EndsWith("human");
                         YARG.Input.Touch.TouchTapLanes.TestBotHold = arg == "holdall" ? 2 : arg == "holdgreen" ? 1 : 0;
                         YARG.Input.Touch.TouchTapLanes.TestBotChords = arg == "chords";
                         YARG.Input.Touch.TouchTapLanes.TestBotSweep = arg.EndsWith("sweep");
@@ -178,6 +179,9 @@ namespace YARG.Editor.IosPort
                 case "editorname":
                     YARG.Editor.AndroidPort.AndroidPortBuild.RestoreEditorName();
                     return "product name: " + PlayerSettings.productName;
+                case "current":
+                    return Application.isPlaying && YARG.Menu.MenuManager.Instance != null
+                        ? YARG.Menu.MenuManager.Instance.CurrentMenu.ToString() : "no menus";
                 case "menu":
                     // Opens a menu directly: a MenuManager.Menu name, or "Settings" / "Back".
                     if (!Application.isPlaying || YARG.Menu.MenuManager.Instance == null)
