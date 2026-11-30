@@ -29,6 +29,11 @@ internal sealed class LiftBar : SkinPart
 
 	private bool _dirty;
 
+	/// <summary>An open note's long note spans the highway: this much of its width (world units).</summary>
+	private const float OPEN_WIDTH = 1.86f;
+
+	private bool _open;
+
 	public void Begin(float len)
 	{
 		//IL_002c: Unknown result type (might be due to invalid IL or missing references)
@@ -55,8 +60,18 @@ internal sealed class LiftBar : SkinPart
 		}
 		FiveFretGuitarNoteElement componentInParent = ((Component)this).GetComponentInParent<FiveFretGuitarNoteElement>(true);
 		GuitarNote val = (((Object)(object)componentInParent != (Object)null) ? ((NoteElement<GuitarNote, FiveFretGuitarPlayer>)(object)componentInParent).NoteRef : null);
-		Active = Mats.Ready && val != null && val.Fret >= 1 && val.Fret <= 5 && len > 0.01f;
-		_lift = Active && val.IsTap && ((((ChartEvent)val).TickLength & 1) == 1 || !Marked(val));
+		// iOS port: open notes' long notes too (as a full-width bar), instead of the theme's grey one.
+		bool open = val != null && val.Fret == (int)FiveFretGuitarFret.Open;
+		Active = Mats.Ready && val != null && (val.Fret >= 1 && val.Fret <= 5 || open) && len > 0.01f;
+		_lift = Active && !open && val.IsTap && ((((ChartEvent)val).TickLength & 1) == 1 || !Marked(val));
+		_open = Active && open;
+		foreach (Renderer our in Ours)
+		{
+			if ((Object)(object)our != (Object)null)
+			{
+				our.transform.localScale = Vector3.one;
+			}
+		}
 		_len = len;
 		_start = 0f;
 		_state = (SustainState)0;
@@ -167,11 +182,30 @@ internal sealed class LiftBar : SkinPart
 			}
 			// iOS port: once a held note has been played through, nothing is left to draw (its
 			// end would otherwise slide on past the frets, which portrait shows).
+			if (_open)
+			{
+				alpha *= 0.45f; // A full-width bar: see-through, so the highway still shows.
+			}
 			if (_start < _len - 0.001f)
 			{
 				Shapes.LiftBar(Maker, _start, _len, c, bright, alpha, _lift);
 			}
 			Maker.Build(null, _mesh);
+			// iOS port: an open note's bar is stretched sideways to span the highway (the
+			// sustain line object may itself be scaled, so measure in world units).
+			if (_open && Ours.Count > 0 && (Object)(object)Ours[0] != (Object)null && _mesh.bounds.size.x > 0.001f)
+			{
+				var piece = Ours[0].transform;
+				float parentScale = piece.parent != null ? Mathf.Abs(piece.parent.lossyScale.x) : 1f;
+				float trackScale = 1f;
+				var player = ((Component)this).GetComponentInParent<FiveFretGuitarPlayer>();
+				if ((Object)(object)player != (Object)null)
+				{
+					trackScale = Mathf.Abs(((Component)player).transform.lossyScale.x);
+				}
+				float x = OPEN_WIDTH * trackScale / Mathf.Max(0.0001f, _mesh.bounds.size.x * parentScale);
+				piece.localScale = new Vector3(x, 1f, 1f);
+			}
 		}
 	}
 
