@@ -257,6 +257,8 @@ namespace YARG.Input.Touch
         public static int TestBotHold;
         public static bool TestBotHuman;
         public static bool TestBotSwipe;
+        public static bool TestBotLazy;
+        private bool _botSkipped;
         public static int BotSwipes;
         private int _botSwipeFrames;
         private GuitarNote _botSwipedNote;
@@ -324,7 +326,14 @@ namespace YARG.Input.Touch
                             added = true;
                         }
                     }
-                    if (!added && !fast && _humanFingers.Count > 0)
+                    // Lazy: lets a long note held into the same lanes play the next one by itself,
+                    // tapping only every other note of such a run.
+                    var before = noteIndex > 0 ? _player.NoteTrack.Notes[noteIndex - 1] : null;
+                    bool chained = before != null && before.IsSustain && before.TimeEnd >= next.Time - 0.12 &&
+                        FretMask(before) == need;
+                    // (Skips exactly when the rule allows it: the note before was tapped.)
+                    bool skip = TestBotLazy && chained && _lastHitIndex == noteIndex - 1 && !_lastHitWasAuto;
+                    if (!added && !fast && !skip && _humanFingers.Count > 0)
                     {
                         int f = _humanFingers.Keys.Min();
                         Injected.Remove(_humanFingers[f]);
@@ -708,6 +717,11 @@ namespace YARG.Input.Touch
         private double _lastHitTime = double.MinValue;
         private int _lastHitIndex = -1;
         private uint _lastHitTick;
+        /// <summary>When the last hit note ends (its long note), and whether it played by itself.</summary>
+        private double _lastHitEnd = double.MinValue;
+        private bool _lastHitWasAuto;
+        /// <summary>A long note held to within this of the next note chains into it.</summary>
+        private const double SUSTAIN_CHAIN_GAP = 0.12;
         private float _lastTapTime = float.MinValue;
         /// <summary>The note an early tap was meant for (it plays on the beat if still held).</summary>
         private double _earlyTapNote = double.NaN;
@@ -723,6 +737,8 @@ namespace YARG.Input.Touch
             _lastHitTime = double.MinValue;
             _lastHitIndex = -1;
             _lastHitTick = 0;
+            _lastHitEnd = double.MinValue;
+            _lastHitWasAuto = false;
             _lastTapTime = float.MinValue;
             _earlyTapNote = double.NaN;
             _openPulse = false;
@@ -736,6 +752,20 @@ namespace YARG.Input.Touch
             if (noteIndex < _lastHitIndex)
             {
                 ResetTaps(); // Restarted or rewound.
+            }
+            // A note the game counted without a press from here (a held tap the engine took by
+            // itself): remember it as the last hit, played by itself.
+            int previous = noteIndex - 1;
+            var trackNotes = _player.NoteTrack.Notes;
+            if (previous > _lastHitIndex && previous < trackNotes.Count && trackNotes[previous].WasHit)
+            {
+                var played = trackNotes[previous];
+                _lastHitIndex = previous;
+                _lastHitMask = FretMask(played);
+                _lastHitTime = played.Time;
+                _lastHitTick = played.Tick;
+                _lastHitEnd = played.IsSustain ? played.TimeEnd : played.Time;
+                _lastHitWasAuto = true;
             }
 
             // A tap (or a sweep into another lane) plays the next note right then, if that note
@@ -777,7 +807,12 @@ namespace YARG.Input.Touch
             bool covered = (need & ~held) == 0;
             bool earlyTapHeld = held != 0 && covered && untilNext <= 0.0 &&
                 System.Math.Abs(next.Time - _earlyTapNote) < 1e-6;
-            bool autoStrum = earlyTapHeld || held != 0 && covered && untilNext <= 0.0 && IsFastRun(next);
+            // Repeated long notes: when the last note (tapped, not played by itself) was a long
+            // one held right up to this one, on the same lanes, this one plays itself on the beat.
+            // Tap one, hold into the next: every other note of a run of repeated long chords.
+            bool sustainChain = held != 0 && covered && untilNext <= 0.0 && need == _lastHitMask &&
+                !_lastHitWasAuto && next.Time > _lastHitTime && _lastHitEnd >= next.Time - SUSTAIN_CHAIN_GAP;
+            bool autoStrum = earlyTapHeld || sustainChain || held != 0 && covered && untilNext <= 0.0 && IsFastRun(next);
 
             if (noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
             {
@@ -786,10 +821,12 @@ namespace YARG.Input.Touch
                     // The same frets are already down: let go for a frame so the press counts.
                     return 0;
                 }
+                _lastHitWasAuto = !tapWaiting;
                 if (tapWaiting)
                 {
                     _pendingTaps.Dequeue();
                 }
+                _lastHitEnd = next.IsSustain ? next.TimeEnd : next.Time;
                 _lastHitMask = need;
                 _lastHitTime = next.Time;
                 _lastHitTick = next.Tick;
