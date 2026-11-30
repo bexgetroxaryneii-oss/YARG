@@ -181,6 +181,24 @@ namespace YARG.Editor.IosPort
                 case "editorname":
                     YARG.Editor.AndroidPort.AndroidPortBuild.RestoreEditorName();
                     return "product name: " + PlayerSettings.productName;
+                case "playsong":
+                {
+                    // Opens difficulty select for the first song whose name contains the text
+                    // (prefers the one with a guitar part and the most notes... the first match).
+                    if (!Application.isPlaying || YARG.Menu.MenuManager.Instance == null)
+                    {
+                        return "no menus";
+                    }
+                    var song = YARG.Song.SongContainer.Titles.Values.SelectMany(list => list)
+                        .FirstOrDefault(e => e.Name.Original.IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (song == null)
+                    {
+                        return "no song named " + arg;
+                    }
+                    YARG.GlobalVariables.State.SetPlaybackSong(song);
+                    YARG.Menu.MenuManager.Instance.PushMenu(YARG.Menu.MenuManager.Menu.DifficultySelect);
+                    return $"opened {song.Name.Original} - {song.Artist.Original}";
+                }
                 case "current":
                     return Application.isPlaying && YARG.Menu.MenuManager.Instance != null
                         ? YARG.Menu.MenuManager.Instance.CurrentMenu.ToString() : "no menus";

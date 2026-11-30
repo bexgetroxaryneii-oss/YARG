@@ -277,9 +277,19 @@ namespace YARG.Input.Touch
         private void DriveTestBot(GuitarNote next, double untilNext, int noteIndex)
         {
             // Human-ish timing: each note is tapped somewhere from 100 ms early to 70 ms late.
-            double LEAD = TestBotSloppy
-                ? 0.10 - 0.17 * ((noteIndex * 2654435761u % 1000u) / 1000.0)
-                : 0.015;
+            double LEAD = 0.015;
+            if (TestBotSloppy && next != null)
+            {
+                // A person's taps stay in order: the timing error is at most ~40% of the gap to
+                // the neighbouring notes (and never more than 100 ms early / 70 ms late).
+                var notesNow = _player.NoteTrack.Notes;
+                double gapBefore = noteIndex > 0 ? next.Time - notesNow[noteIndex - 1].Time : 1.0;
+                double gapAfter = noteIndex + 1 < notesNow.Count ? notesNow[noteIndex + 1].Time - next.Time : 1.0;
+                double r = (noteIndex * 2654435761u % 1000u) / 1000.0;
+                LEAD = r < 0.6
+                    ? System.Math.Min(0.10, 0.4 * gapBefore) * (r / 0.6)            // early
+                    : -System.Math.Min(0.07, 0.4 * gapAfter) * ((r - 0.6) / 0.4);  // late
+            }
             if (next == null)
             {
                 Injected.Clear();
@@ -563,6 +573,7 @@ namespace YARG.Input.Touch
             // Fingers: which lane each is on now, and any new touch.
             int heldMask = 0;
             bool newLaneTouch = false;
+            int newLanes = 0;
             bool slid = false;
             _seenTouches.Clear();
             _surface.gameObject.SetActive(true);
@@ -590,6 +601,7 @@ namespace YARG.Input.Touch
                     if (lane >= 0)
                     {
                         newLaneTouch = true;
+                        newLanes |= 1 << lane;
                         YARG.Helpers.Haptics.Play();
                     }
                 }
@@ -651,7 +663,7 @@ namespace YARG.Input.Touch
             }
 
             int need = next != null ? FretMask(next) : 0;
-            int output = ForgivingOutput(next, need, untilNext, heldMask, newLaneTouch, slid, engine.NoteIndex);
+            int output = ForgivingOutput(next, need, untilNext, heldMask, newLaneTouch, newLanes, slid, engine.NoteIndex);
 
             // Open notes are hit by letting go of everything: a fresh tap on the lanes
             // presses for a frame and then lets go for as long as the open note is next.
@@ -723,6 +735,8 @@ namespace YARG.Input.Touch
         /// <summary>A long note held to within this of the next note chains into it.</summary>
         private const double SUSTAIN_CHAIN_GAP = 0.12;
         private float _lastTapTime = float.MinValue;
+        /// <summary>The lanes of the fingers that made the last tap.</summary>
+        private int _lastTapLanes;
         /// <summary>The note an early tap was meant for (it plays on the beat if still held).</summary>
         private double _earlyTapNote = double.NaN;
         /// <summary>Touches this close together count as one tap.</summary>
@@ -745,7 +759,7 @@ namespace YARG.Input.Touch
             _openNote = null;
         }
 
-        private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, bool slid,
+        private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, int newLanes, bool slid,
             int noteIndex)
         {
             float now = Time.unscaledTime;
@@ -771,7 +785,18 @@ namespace YARG.Input.Touch
             // A tap (or a sweep into another lane) plays the next note right then, if that note
             // is close enough; a tap long before any note does nothing. Nothing is saved up to
             // play later, so notes only sound when a finger moves.
-            bool tap = (newTap && now - _lastTapTime > TAP_MERGE) || (slid && !newTap);
+            // Fingers landing together on a chord are one tap: a finger coming down just after a
+            // tap, on a lane of the chord just played (or while that tap still waits), joins it.
+            // On another lane it is the next note's tap (fast runs have notes ~70 ms apart).
+            // A lane that the last tap's fingers were already on is a re-tap (a fast repeat), not
+            // another finger of the same chord.
+            bool joinsChord = now - _lastTapTime <= TAP_MERGE && (newLanes & _lastTapLanes) == 0 &&
+                (_pendingTaps.Count > 0 || (newLanes & ~_lastHitMask) == 0);
+            bool tap = (newTap && !joinsChord) || (slid && !newTap);
+            if (newTap)
+            {
+                _lastTapLanes = joinsChord ? _lastTapLanes | newLanes : newLanes;
+            }
             if (tap)
             {
                 _lastTapTime = now;

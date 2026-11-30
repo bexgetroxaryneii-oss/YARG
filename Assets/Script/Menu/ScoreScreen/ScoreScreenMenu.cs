@@ -753,6 +753,33 @@ namespace YARG.Menu.ScoreScreen
         private const float PORTRAIT_ROW_HEIGHT = 120f;
 
         private RectTransform _touchRow;
+        private RectTransform _accuracyLine;
+        private const float PORTRAIT_ACCURACY_HEIGHT = 96f;
+
+        /// <summary>Timing accuracy and grade counts of the first (human) player, under the cards.</summary>
+        private void EnsureAccuracyLine(RectTransform scroll)
+        {
+            if (_accuracyLine != null)
+            {
+                return;
+            }
+            var text = new GameObject("[Accuracy]", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            _accuracyLine = text.rectTransform;
+            _accuracyLine.SetParent(scroll.parent, false);
+            _accuracyLine.pivot = new Vector2(0.5f, 0f);
+            _accuracyLine.sizeDelta = new Vector2(0f, PORTRAIT_ACCURACY_HEIGHT);
+            text.font = _songTitle.font;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 14f;
+            text.fontSizeMax = 34f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.raycastTarget = false;
+            text.richText = true;
+            var scores = GlobalVariables.State.ScoreScreenStats?.PlayerScores;
+            var stats = scores?.FirstOrDefault(card => card.Player != null && !card.Player.Profile.IsBot).Stats
+                ?? scores?.FirstOrDefault().Stats;
+            text.text = YARG.Gameplay.HUD.TimingGrades.Summary(stats);
+        }
 
         /// <summary>
         /// Big buttons for the score screen's other actions (the help bar's are too small to
@@ -890,6 +917,11 @@ namespace YARG.Menu.ScoreScreen
                 IosMenuLayout.Place(_touchRow, new Vector2(0.06f, bottomAnchor), new Vector2(0.94f, bottomAnchor));
                 _touchRow.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f + PORTRAIT_BUTTON_HEIGHT + 20f);
             }
+            EnsureAccuracyLine(scroll);
+            _accuracyLine.gameObject.SetActive(portrait);
+            IosMenuLayout.Place(_accuracyLine, new Vector2(0.04f, bottomAnchor), new Vector2(0.96f, bottomAnchor));
+            _accuracyLine.anchoredPosition = new Vector2(0f,
+                _scrollOffsetMin.y + 15f + PORTRAIT_BUTTON_HEIGHT + 20f + PORTRAIT_ROW_HEIGHT + 12f);
             // Its box was laid out for a wide header: in portrait the score sits further left,
             // clear of the band stars.
             if (_bandScore.transform.parent is RectTransform scoreBox)
@@ -903,7 +935,7 @@ namespace YARG.Menu.ScoreScreen
 
             // Room for the button below; the rest is filled by the scaled-up cards.
             // (The card's result banner hangs below its bottom edge: leave room for it too.)
-            scroll.offsetMin += new Vector2(0f, PORTRAIT_BUTTON_HEIGHT + PORTRAIT_ROW_HEIGHT + 130f);
+            scroll.offsetMin += new Vector2(0f, PORTRAIT_BUTTON_HEIGHT + PORTRAIT_ROW_HEIGHT + PORTRAIT_ACCURACY_HEIGHT + 140f);
             // The scroll view's size, worked out from its anchors (its rect may not be updated yet).
             var size = Vector2.Scale(parentSize, scroll.anchorMax - scroll.anchorMin) + scroll.offsetMax - scroll.offsetMin;
             if (size.x < 100f || size.y < 100f)

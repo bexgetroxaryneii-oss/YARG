@@ -73,6 +73,7 @@ namespace YARG.Input.Touch
             BuildToggle();
             BuildArrow();
             BuildPauseButton();
+            YARG.Gameplay.HUD.AccuracyMeter.Create(_safeArea, (RectTransform) _pauseButton.transform);
 
             // Tap mode: invisible lanes over the highway (the pads above stay hidden then).
             _tapLanes = gameObject.AddComponent<TouchTapLanes>();
