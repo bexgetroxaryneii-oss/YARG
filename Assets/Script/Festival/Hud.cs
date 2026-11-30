@@ -984,6 +984,11 @@ internal static class Hud
 				_highwaySettled = _settledFrames >= 6;
 			}
 		}
+		// iOS port: the side panel sits beside the highway only for one player (no band).
+		if (players.Count != 1)
+		{
+			_footLeft = float.NaN;
+		}
 		if (num39 == 0 && _trackTucked)
 		{
 			_trackTucked = false;
@@ -1234,6 +1239,7 @@ internal static class Hud
 	{
 		strikeLeft = strikeRight = default;
 		footLeft = footRight = float.NaN;
+		_footLeft = float.NaN;
 		if ((Object)(object)_hcr == (Object)null || (Object)(object)player == (Object)null || player.TrackCamera == null)
 		{
 			return false;

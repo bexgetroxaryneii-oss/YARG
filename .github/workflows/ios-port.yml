@@ -68,7 +68,13 @@ jobs:
         run: |
           dotnet tool install --global NuGetForUnity.Cli
           export PATH="$PATH:$HOME/.dotnet/tools"
-          nugetforunity restore
+          # nuget.org sometimes times out on one package; restore again (it skips what it has).
+          for attempt in 1 2 3 4; do
+            if nugetforunity restore; then exit 0; fi
+            echo "::warning::NuGet restore failed (attempt $attempt), retrying"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: Point the BASS and SQLite bindings at the linked libraries
         run: dotnet run --project ios-port/PatchPInvoke -c Release -- Assets/Packages
@@ -144,7 +150,12 @@ jobs:
           n=$BUILD_NUMBER
           cp "$IPA" YARG-Mobile.ipa
           notes="$(git log -1 --format=%B | grep -v '^Co-Authored-By' || true)"
-          gh release create "ios-build-$n" YARG-Mobile.ipa             --repo "${{ github.repository }}" --target "${{ github.sha }}"             --title "iOS Build $n - Claude Strife" --notes "$notes" --latest
+          # A rerun of the same build replaces the file on the existing release.
+          if gh release view "ios-build-$n" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "ios-build-$n" YARG-Mobile.ipa --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "ios-build-$n" YARG-Mobile.ipa --repo "${{ github.repository }}" --target "${{ github.sha }}"               --title "iOS Build $n - Claude Strife" --notes "$notes" --latest
+          fi
           url="https://github.com/${{ github.repository }}/releases/download/ios-build-$n/YARG-Mobile.ipa"
           echo "### 📱 Download on iPhone: $url" >> "$GITHUB_STEP_SUMMARY"
 

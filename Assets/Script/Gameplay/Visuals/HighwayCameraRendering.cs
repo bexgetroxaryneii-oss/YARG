@@ -40,9 +40,9 @@ namespace YARG.Gameplay.Visuals
         private const float PORTRAIT_STRIKE_WIDTH = 0.75f;     // Strike line width.
         private const float PORTRAIT_STRIKE_FROM_TOP = 0.82f;  // Strike line height (down from the top).
         private const float PORTRAIT_TOP_FROM_TOP = 0.43f;     // Top of the highway (just under the HUD).
-        private static float _portraitX = 1f;
-        private static float _portraitY = 1f;
-        private static float _portraitYOffset;
+        private float _portraitX = 1f; // Per instance: the settings preview has its own.
+        private float _portraitY = 1f;
+        private float _portraitYOffset;
 
         /// <summary>
         /// YARG iOS port, portrait: measures where the strike line and the top of the highway land
@@ -636,7 +636,7 @@ namespace YARG.Gameplay.Visuals
         /// <param name="highwayCount">Total number of highways (N)</param>
         /// <param name="highwayScale">Scale of each highway in NDC (e.g. 1.0 means full size)</param>
         /// <param name="horizontalOffsetNdc">Additional x-offset in NDC units.</param>
-        public static Matrix4x4 GetPostProjectionMatrix(int index, int highwayCount, float highwayScale,
+        public Matrix4x4 GetPostProjectionMatrix(int index, int highwayCount, float highwayScale,
             float horizontalOffsetNdc = 0f)
         {
             if (highwayCount < 1)
@@ -673,7 +673,7 @@ namespace YARG.Gameplay.Visuals
         /// <summary>
         /// Generates the modified projection matrix (postProj * camProj).
         /// </summary>
-        public static Matrix4x4 GetModifiedProjectionMatrix(Matrix4x4 camProj, int index, int highwayCount,
+        public Matrix4x4 GetModifiedProjectionMatrix(Matrix4x4 camProj, int index, int highwayCount,
             float highwayScale, float horizontalOffsetNdc = 0f)
         {
             Matrix4x4 postProj = GetPostProjectionMatrix(index, highwayCount, highwayScale, horizontalOffsetNdc);

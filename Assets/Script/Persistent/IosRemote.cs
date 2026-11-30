@@ -92,7 +92,8 @@ namespace YARG
         {
             try
             {
-                _listener = new TcpListener(IPAddress.Any, PORT);
+                // The editor preview only needs this computer; the phone listens on its Wi-Fi.
+                _listener = new TcpListener(Application.isEditor ? IPAddress.Loopback : IPAddress.Any, PORT);
                 _listener.Start();
                 _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "Wi-Fi Remote" };
                 _acceptThread.Start();
@@ -169,7 +170,8 @@ namespace YARG
             public string Method;
             public string Path;
             public string Query = "";
-            public long ContentLength;
+            public long ContentLength = -1;
+            public string Host = "";
             public Stream Body;
         }
 
@@ -234,17 +236,58 @@ namespace YARG
             foreach (var line in lines.Skip(1))
             {
                 int colon = line.IndexOf(':');
-                if (colon > 0 && line[..colon].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                if (colon <= 0)
                 {
-                    long.TryParse(line[(colon + 1)..].Trim(), out request.ContentLength);
+                    continue;
+                }
+                string name = line[..colon].Trim();
+                string value = line[(colon + 1)..].Trim();
+                if (name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!long.TryParse(value, out request.ContentLength))
+                    {
+                        request.ContentLength = -1;
+                    }
+                }
+                else if (name.Equals("Host", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.Host = value;
                 }
             }
 
             return request;
         }
 
+        /// <summary>
+        /// Only requests addressed to an IP (or localhost) are answered: a web page from some
+        /// other site that points its own name at this phone (DNS rebinding) is refused.
+        /// </summary>
+        private static bool HostAllowed(string host)
+        {
+            if (string.IsNullOrEmpty(host))
+            {
+                return false;
+            }
+            if (host.StartsWith("["))
+            {
+                int end = host.IndexOf(']');
+                return end > 0 && IPAddress.TryParse(host[1..end], out _);
+            }
+            int colon = host.LastIndexOf(':');
+            string name = colon >= 0 ? host[..colon] : host;
+            return name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(name, out _);
+        }
+
+        /// <summary>The largest upload accepted (a big .sng or video).</summary>
+        private const long MAX_UPLOAD = 4L * 1024 * 1024 * 1024;
+
         private void Route(Request request, NetworkStream stream)
         {
+            if (!HostAllowed(request.Host))
+            {
+                SendText(stream, 403, "Open the Wi-Fi Remote by its IP address");
+                return;
+            }
             if (request.Path == "/" && request.Method == "GET")
             {
                 Send(stream, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PAGE));
@@ -305,10 +348,35 @@ namespace YARG
                     return;
 
                 case "PUT":
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
+                    if (request.ContentLength < 0)
                     {
-                        CopyExactly(request.Body, file, request.ContentLength);
+                        SendText(stream, 411, "Content-Length required");
+                        return;
+                    }
+                    if (request.ContentLength > MAX_UPLOAD)
+                    {
+                        SendText(stream, 413, "File too large");
+                        return;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    // Written beside the target first, so a dropped upload leaves no half file.
+                    string part = path + ".part";
+                    try
+                    {
+                        using (var file = new FileStream(part, FileMode.Create, FileAccess.Write))
+                        {
+                            CopyExactly(request.Body, file, request.ContentLength);
+                        }
+                        if (File.Exists(path))
+                        {
+                            File.Delete(path);
+                        }
+                        File.Move(part, path);
+                    }
+                    catch
+                    {
+                        try { File.Delete(part); } catch (Exception) { /* Best effort. */ }
+                        throw;
                     }
                     SendText(stream, 200, "Saved");
                     return;
@@ -383,7 +451,10 @@ namespace YARG
         {
             try
             {
-                var newest = Directory.GetFiles(_root, "*.log", SearchOption.AllDirectories)
+                var newest = Directory.GetFiles(_root, "*.log", SearchOption.TopDirectoryOnly)
+                    .Concat(Directory.Exists(Path.Combine(_root, "logs"))
+                        ? Directory.GetFiles(Path.Combine(_root, "logs"), "*.log", SearchOption.TopDirectoryOnly)
+                        : Array.Empty<string>())
                     .Select(f => new FileInfo(f))
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .FirstOrDefault();
@@ -407,7 +478,8 @@ namespace YARG
         private byte[] CaptureScreenshot()
         {
             byte[] result = null;
-            using var done = new ManualResetEventSlim(false);
+            // Not disposed: after a timeout the capture may still finish and signal it.
+            var done = new ManualResetEventSlim(false);
             _mainThread.Enqueue(() => StartCoroutine(Capture(bytes =>
             {
                 result = bytes;

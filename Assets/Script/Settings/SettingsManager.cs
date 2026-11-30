@@ -375,8 +375,11 @@ namespace YARG.Settings
                 }
 
                 var folders = Settings.SongFolders;
+#if UNITY_IOS
+                // Only on iOS: on Android a ".../Documents/Songs" folder is a real shared folder.
                 folders.RemoveAll(f => !string.IsNullOrEmpty(f) && f != songs &&
                     f.Replace('\\', '/').TrimEnd('/').EndsWith("/Documents/Songs"));
+#endif
                 if (!folders.Contains(songs))
                 {
                     folders.Insert(0, songs);

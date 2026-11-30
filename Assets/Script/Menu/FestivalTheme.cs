@@ -72,8 +72,12 @@ namespace YARG.Menu
             }
             _nextScan = Time.unscaledTime + SCAN_INTERVAL;
 
-            SwapLogos();
-            CentreLogosInPortrait();
+            // The logo scan looks at every UI image: menus only (no logos in a song).
+            if (GlobalVariables.Instance == null || GlobalVariables.Instance.CurrentScene != SceneIndex.Gameplay)
+            {
+                SwapLogos();
+                CentreLogosInPortrait();
+            }
             UpdateBackground();
             UpdateStartupScreen();
         }

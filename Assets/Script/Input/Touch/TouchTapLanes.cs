@@ -43,9 +43,9 @@ namespace YARG.Input.Touch
         /// <summary>How early a tap may come for an open note.</summary>
         private const double OPEN_REACH = 0.12;
         /// <summary>Upper edge of the touch lanes, as a fraction of the highway from the strike line.</summary>
-        private const float LANE_TOP = 0.5f;
-        /// <summary>Portrait: the lanes reach most of the way up the (taller) highway.</summary>
-        private const float LANE_TOP_PORTRAIT = 0.9f;
+        private const float LANE_TOP = 1f;
+        /// <summary>Portrait: the whole highway too (only above it is star power).</summary>
+        private const float LANE_TOP_PORTRAIT = 1f;
 
         private readonly VirtualButton[] _frets = new VirtualButton[5];
         private VirtualButton _starPower;
@@ -374,7 +374,6 @@ namespace YARG.Input.Touch
                         lane = LaneAt(position, anywhere: true);
                     }
                     _touchLanes[id] = lane;
-                    YARG.Core.Logging.YargLogger.LogInfo($"[Touch] down at {position} -> lane {lane}");
                     if (lane >= 0)
                     {
                         newLaneTouch = true;
@@ -416,6 +415,7 @@ namespace YARG.Input.Touch
                 {
                     _openPulse = true;
                     _openNote = next;
+                    _pendingTaps.Clear(); // The tap is used by the open note.
                 }
                 else if (_openPulse)
                 {
@@ -468,13 +468,33 @@ namespace YARG.Input.Touch
         private int _lastHitMask;
         private double _lastHitTime = double.MinValue;
         private int _lastHitIndex = -1;
+        private float _lastTapTime = float.MinValue;
+        /// <summary>Touches this close together count as one tap.</summary>
+        private const float TAP_MERGE = 0.05f;
+
+        private void ResetTaps()
+        {
+            _pendingTaps.Clear();
+            _lastHitMask = 0;
+            _lastHitTime = double.MinValue;
+            _lastHitIndex = -1;
+            _lastTapTime = float.MinValue;
+            _openPulse = false;
+            _openNote = null;
+        }
 
         private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, int noteIndex)
         {
             float now = Time.unscaledTime;
-            if (newTap)
+            if (noteIndex < _lastHitIndex)
+            {
+                ResetTaps(); // Restarted or rewound.
+            }
+            // Fingers landing together (a chord grab) are one tap, not several.
+            if (newTap && now - _lastTapTime > TAP_MERGE)
             {
                 _pendingTaps.Enqueue(now);
+                _lastTapTime = now;
             }
             while (_pendingTaps.Count > 0 && now - _pendingTaps.Peek() > TAP_EXPIRY &&
                 (next == null || untilNext > TAP_EARLY))
@@ -485,13 +505,14 @@ namespace YARG.Input.Touch
             // Open notes have their own handling (letting go of everything).
             if (next == null || need == 0)
             {
-                return held != 0 ? _lastHitMask : 0;
+                // Something has to be down for the let-go to count: yellow if nothing was hit yet.
+                return held != 0 ? (_lastHitMask != 0 ? _lastHitMask : 1 << 2) : 0;
             }
 
             bool inWindow = untilNext <= RETAP_LEAD;
             bool tapWaiting = _pendingTaps.Count > 0 && untilNext <= TAP_EARLY;
             bool autoStrum = held != 0 && need == _lastHitMask && noteIndex != _lastHitIndex &&
-                next.Time - _lastHitTime <= AUTO_STRUM_GAP;
+                next.Time > _lastHitTime && next.Time - _lastHitTime <= AUTO_STRUM_GAP;
 
             if (inWindow && noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
             {
@@ -514,13 +535,26 @@ namespace YARG.Input.Touch
             return held != 0 ? _lastHitMask : 0;
         }
 
+        private float _nextSearch;
+
         private bool FindPlayer()
         {
+            if (!Enabled)
+            {
+                return false;
+            }
             if (_gameManager == null)
             {
+                // Searching the scene is slow: not every frame in the menus.
+                if (Time.unscaledTime < _nextSearch)
+                {
+                    return false;
+                }
+                _nextSearch = Time.unscaledTime + 0.5f;
                 _gameManager = FindAnyObjectByType<GameManager>();
                 _player = null;
                 _reportedSearch = false;
+                ResetTaps();
             }
             if (_gameManager == null || !_gameManager.IsSongStarted)
             {
@@ -528,6 +562,12 @@ namespace YARG.Input.Touch
             }
             if (_player == null)
             {
+                if (Time.unscaledTime < _nextSearch)
+                {
+                    return false;
+                }
+                _nextSearch = Time.unscaledTime + 0.5f;
+                ResetTaps();
                 var players = FindObjectsByType<FiveFretGuitarPlayer>(FindObjectsSortMode.None);
                 _player = players.FirstOrDefault(p => IsTouchPlayer(p.Player));
                 if (!_reportedSearch)
@@ -584,6 +624,15 @@ namespace YARG.Input.Touch
             Apply(0);
             _starPower.Set(false);
             _touchLanes.Clear();
+            _pendingTaps.Clear();
+            foreach (var marker in _markers.Values)
+            {
+                if (marker.Image != null)
+                {
+                    Destroy(marker.Image.gameObject);
+                }
+            }
+            _markers.Clear();
         }
 
         // ---- Star power ----

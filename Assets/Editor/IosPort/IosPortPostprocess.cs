@@ -96,6 +96,11 @@ void YargHapticImpact(float intensity, int style)
             }
             else
             {
+                // On the build server this is a broken build (no audio): stop it there.
+                if (UnityEngine.Application.isBatchMode)
+                {
+                    throw new System.IO.DirectoryNotFoundException($"[iOS port] {FRAMEWORKS_SOURCE} is missing: BASS would not load.");
+                }
                 UnityEngine.Debug.LogWarning($"[iOS port] {FRAMEWORKS_SOURCE} is missing: BASS will not load.");
             }
 

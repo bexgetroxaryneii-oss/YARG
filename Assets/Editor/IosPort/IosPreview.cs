@@ -174,6 +174,33 @@ namespace YARG.Editor.IosPort
                 case "editorname":
                     YARG.Editor.AndroidPort.AndroidPortBuild.RestoreEditorName();
                     return "product name: " + PlayerSettings.productName;
+                case "menu":
+                    // Opens a menu directly: a MenuManager.Menu name, or "Settings" / "Back".
+                    if (!Application.isPlaying || YARG.Menu.MenuManager.Instance == null)
+                    {
+                        return "no menus";
+                    }
+                    if (arg.Equals("Settings", StringComparison.OrdinalIgnoreCase))
+                    {
+                        YARG.Menu.Settings.SettingsMenu.Instance.gameObject.SetActive(true);
+                        return "settings opened";
+                    }
+                    if (arg.Equals("Back", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (YARG.Menu.Settings.SettingsMenu.Instance.gameObject.activeSelf)
+                        {
+                            YARG.Menu.Settings.SettingsMenu.Instance.gameObject.SetActive(false);
+                            return "settings closed";
+                        }
+                        YARG.Menu.MenuManager.Instance.PopMenu();
+                        return "popped to " + YARG.Menu.MenuManager.Instance.CurrentMenu;
+                    }
+                    if (!Enum.TryParse<YARG.Menu.MenuManager.Menu>(arg, true, out var menu))
+                    {
+                        return "menus: " + string.Join(", ", Enum.GetNames(typeof(YARG.Menu.MenuManager.Menu)));
+                    }
+                    YARG.Menu.MenuManager.Instance.PushMenu(menu);
+                    return "opened " + menu;
                 case "tmp":
                     return string.Join("\n", Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>()
                         .Where(t => t.gameObject.scene.IsValid() && t.name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0)
