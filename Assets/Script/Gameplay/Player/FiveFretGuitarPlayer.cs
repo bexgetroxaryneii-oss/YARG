@@ -745,6 +745,8 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        private readonly int[] _fretSustains = new int[8];
+
         protected virtual void OnSustainStart(GuitarNote parent)
         {
             foreach (var note in parent.AllNotes)
@@ -771,6 +773,12 @@ namespace YARG.Gameplay.Player
                 }
                 else
                 {
+                    // Counted per fret: back-to-back sustains on one fret overlap for a moment,
+                    // and the earlier one ending must not put out the newer one's glow.
+                    if (note.Fret >= 0 && note.Fret < _fretSustains.Length)
+                    {
+                        _fretSustains[note.Fret]++;
+                    }
                     _fretArray.SetSustained(note.Fret, true);
                 }
 
@@ -797,7 +805,13 @@ namespace YARG.Gameplay.Player
                 }
                 else
                 {
-                    _fretArray.SetSustained(note.Fret, false);
+                    bool stillHeld = false;
+                    if (note.Fret >= 0 && note.Fret < _fretSustains.Length)
+                    {
+                        _fretSustains[note.Fret] = System.Math.Max(0, _fretSustains[note.Fret] - 1);
+                        stillHeld = _fretSustains[note.Fret] > 0;
+                    }
+                    _fretArray.SetSustained(note.Fret, stillHeld);
                 }
 
                 _sustainCount--;

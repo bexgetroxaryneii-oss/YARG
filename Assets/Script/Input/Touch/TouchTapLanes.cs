@@ -230,6 +230,9 @@ namespace YARG.Input.Touch
         public static bool TestBotOn;
         public static bool TestBotSweep;
         public static bool TestBotSloppy;
+        public static bool TestBotChords;
+        private int _botMask = -1;
+        public static int SustainDrops;
         private int _botLane = -1;
         public static string TestBotStatus = "not running";
         private int _botNoteIndex = -1;
@@ -255,7 +258,28 @@ namespace YARG.Input.Touch
                 {
                     lane++;
                 }
-                if (TestBotSweep)
+                if (TestBotChords)
+                {
+                    // A finger on every fret of the note; a repeated chord is just held (auto
+                    // strum), anything else is lifted and tapped fresh.
+                    if (!(IsChord(need) && need == _botMask))
+                    {
+                        Injected.Clear();
+                        for (int f = 0; f < _frets.Length; f++)
+                        {
+                            if ((need & (1 << f)) != 0)
+                            {
+                                Injected[6000 + (noteIndex % 100) * 10 + f] = LaneCenter(f);
+                            }
+                        }
+                        if (need == 0)
+                        {
+                            Injected[6999] = LaneCenter(2);
+                        }
+                    }
+                    _botMask = need;
+                }
+                else if (TestBotSweep)
                 {
                     // One finger that never lifts, swept to (near) each note's lane; a repeat
                     // of the same lane goes to the next lane over, like a real sweep.
@@ -274,7 +298,7 @@ namespace YARG.Input.Touch
             }
 
             var stats = _player.Engine.BaseStats;
-            TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}";
+            TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}, sustain drops {SustainDrops}";
         }
 
         private Vector2 LaneCenter(int lane)
@@ -619,6 +643,22 @@ namespace YARG.Input.Touch
                 ResetTaps();
                 var players = FindObjectsByType<FiveFretGuitarPlayer>(FindObjectsSortMode.None);
                 _player = players.FirstOrDefault(p => IsTouchPlayer(p.Player));
+#if UNITY_EDITOR
+                if (_player != null)
+                {
+                    // Preview: report sustains that end early (dropped while they should hold).
+                    _player.Engine.OnSustainEnd += (note, time, finished) =>
+                    {
+                        if (time < note.TimeEnd - 0.05)
+                        {
+                            SustainDrops++;
+                            YARG.Core.Logging.YargLogger.LogInfo(
+                                $"[Touch] sustain dropped: note {note.Time:F3}-{note.TimeEnd:F3} mask {FretMask(note)} at {time:F3}, " +
+                                $"output {_lastOutput} held {_lastHeld} lastHit {_lastHitMask}@{_lastHitTime:F3}");
+                        }
+                    };
+                }
+#endif
                 if (!_reportedSearch)
                 {
                     _reportedSearch = true;
