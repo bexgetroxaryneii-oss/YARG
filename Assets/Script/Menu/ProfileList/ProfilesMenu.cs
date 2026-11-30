@@ -142,6 +142,24 @@ namespace YARG.Menu.ProfileList
             var relevantBindingSets = BindingsContainer.GetBindingSetsForControllerFamily(CurrentBindingSetFilter);
             var typicalGameModes = BindingsContainer.GetTypicalGameModesForControllerFamily(CurrentBindingSetFilter);
 
+#if UNITY_IOS || YARG_MOBILE_UI
+            // YARG mobile ports: only 5-fret guitar, and only the player's own binding sets (no
+            // built-in presets, menu navigation or other instruments): add one, bind the frets.
+            AddBindingSetListHeader(GameMode.FiveFretGuitar, true);
+            foreach (var bindingSet in relevantBindingSets.GetValueOrDefault(GameMode.FiveFretGuitar, new())
+                .Where(set => !set.IsHardcoded))
+            {
+                var guitarView = Instantiate(_bindingSetViewPrefab, _leftPaneList);
+                guitarView.GetComponent<BindingSetView>().Init(this, bindingSet, _bindingSetsCenterPane);
+                _navigationGroup.AddNavigatable(guitarView);
+            }
+            if (selected is not null)
+            {
+                SetSelectedBindingSet(selected);
+            }
+            return;
+#endif
+
             // Once we've created all the groups, we'll want to know what's leftover for a player to make
             var remainingGameModes = new List<GameMode>((GameMode[])Enum.GetValues(typeof(GameMode)));
 

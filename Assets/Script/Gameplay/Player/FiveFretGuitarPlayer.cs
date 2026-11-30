@@ -157,14 +157,27 @@ namespace YARG.Gameplay.Player
         /// <summary>The instrument that counts as "bass" for star multiplier threshold purposes.</summary>
         protected virtual Instrument GetBassInstrument() => Instrument.FiveFretBass;
 
+#if UNITY_IOS || YARG_MOBILE_UI
+        private static EnginePreset.FiveFretGuitarPreset _touchPreset;
+        /// <summary>Touch timing window, front to back (Casual's is 0.14).</summary>
+        private const double TOUCH_HIT_WINDOW = 0.24;
+#endif
+
         /// <summary>The engine preset to use for this guitar variant.</summary>
         protected virtual EnginePreset.FiveFretGuitarPreset GetEnginePreset()
         {
 #if UNITY_IOS || YARG_MOBILE_UI
-            // iOS port: touch players get the lenient Casual timing.
+            // Mobile ports: touch players get Casual rules with an even wider timing window.
             if (YARG.Input.Touch.TouchTapLanes.IsTouchPlayer(Player))
             {
-                return EnginePreset.Casual.FiveFretGuitar;
+                if (_touchPreset == null)
+                {
+                    _touchPreset = EnginePreset.Casual.FiveFretGuitar.Copy();
+                    _touchPreset.HitWindow.IsDynamic = false;
+                    _touchPreset.HitWindow.MaxWindow = TOUCH_HIT_WINDOW;
+                    _touchPreset.HitWindow.MinWindow = TOUCH_HIT_WINDOW;
+                }
+                return _touchPreset;
             }
 #endif
             return Player.EnginePreset.FiveFretGuitar;

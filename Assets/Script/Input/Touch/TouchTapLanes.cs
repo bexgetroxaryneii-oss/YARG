@@ -51,10 +51,8 @@ namespace YARG.Input.Touch
         private VirtualButton _starPower;
         private readonly Dictionary<int, int> _touchLanes = new(); // touch id -> lane (-1 = off the highway)
         private readonly HashSet<int> _seenTouches = new();
-        private int _retapNoteIndex = -1;
         private int _lastHeld;
         private int _lastOutput;
-        private int _autoRepeats;
         private bool _openPulse;
         private GuitarNote _openNote;
         private int _starPowerPulse;
@@ -226,14 +224,12 @@ namespace YARG.Input.Touch
 
 #if UNITY_EDITOR
         // ---- Touch test bot (editor preview) ----
-        // Plays through the touch lanes like two thumbs: a chord is held as its lowest fret plus
-        // one higher fret (the chord shortcut), rocking the upper finger between the chord's
-        // higher frets on repeated chords. Shows that the shortcut and the re-taps hit.
+        // Plays like a person with forgiving taps: one fresh tap per note, on the note's lowest
+        // lane (or the middle for open notes), the finger left down until the next tap.
 
         public static bool TestBotOn;
         public static string TestBotStatus = "not running";
         private int _botNoteIndex = -1;
-        private int _botRock;
 
         private void DriveTestBot(GuitarNote next, double untilNext, int noteIndex)
         {
@@ -248,53 +244,13 @@ namespace YARG.Input.Touch
             {
                 _botNoteIndex = noteIndex;
                 int need = FretMask(next);
-                if (need == 0)
+                int lane = need == 0 ? 2 : 0;
+                while (need != 0 && (need & (1 << lane)) == 0)
                 {
-                    // Open / let-go: lift everything, then a fresh tap.
-                    Injected.Clear();
-                    Injected[4000 + noteIndex] = LaneCenter(2);
+                    lane++;
                 }
-                else
-                {
-                    var lanes = new List<int>();
-                    for (int lane = 0; lane < 5; lane++)
-                    {
-                        if ((need & (1 << lane)) != 0)
-                        {
-                            lanes.Add(lane);
-                        }
-                    }
-
-                    int lowest = lanes[0];
-                    // Lowest fret: the same finger while it stays the lowest.
-                    foreach (int id in new List<int>(Injected.Keys))
-                    {
-                        if (id != 3000 + lowest && !(id >= 3100 && id < 4000))
-                        {
-                            Injected.Remove(id);
-                        }
-                    }
-                    Injected[3000 + lowest] = LaneCenter(lowest);
-
-                    // Upper finger: triples and up rock (slide) between the chord's higher frets;
-                    // a double note's single upper fret is lifted and tapped again instead.
-                    foreach (int id in new List<int>(Injected.Keys))
-                    {
-                        if (id >= 3100 && id < 4000)
-                        {
-                            Injected.Remove(id);
-                        }
-                    }
-                    if (lanes.Count > 2)
-                    {
-                        int upper = lanes[1 + _botRock++ % (lanes.Count - 1)];
-                        Injected[3100] = LaneCenter(upper);
-                    }
-                    else if (lanes.Count == 2)
-                    {
-                        Injected[3200 + noteIndex % 500] = LaneCenter(lanes[1]);
-                    }
-                }
+                Injected.Clear();
+                Injected[5000 + noteIndex % 1000] = LaneCenter(lane);
             }
 
             var stats = _player.Engine.BaseStats;
@@ -411,13 +367,15 @@ namespace YARG.Input.Touch
                 if (!_touchLanes.TryGetValue(id, out int lane))
                 {
                     lane = LaneAt(position);
+                    // Above the highway: star power if it can go off, otherwise a tap on the
+                    // nearest lane (beside the highway already counts as the nearest lane).
+                    if (lane < 0 && !OnTouchOffHighway(engine))
+                    {
+                        lane = LaneAt(position, anywhere: true);
+                    }
                     _touchLanes[id] = lane;
                     YARG.Core.Logging.YargLogger.LogInfo($"[Touch] down at {position} -> lane {lane}");
-                    if (lane < 0)
-                    {
-                        OnTouchOffHighway(engine);
-                    }
-                    else
+                    if (lane >= 0)
                     {
                         newLaneTouch = true;
                         YARG.Helpers.Haptics.Play();
@@ -447,33 +405,8 @@ namespace YARG.Input.Touch
                 _touchLanes.Remove(id);
             }
 
-            // What the fingers mean for the next note (chord shortcut), then the taps:
-            //  - a change in what the fingers hold, while it plays the next note, is a hit
-            //    (the frets are let go for one frame if the output would not change);
-            //  - holding also counts for one repeat of the same note or chord.
-            bool inReach = next != null && untilNext <= RETAP_LEAD;
             int need = next != null ? FretMask(next) : 0;
-            int output = next != null ? Effective(heldMask, next) : heldMask;
-            bool plays = need != 0 && (output & need) == need;
-            // A new finger on a lane (even one already held, a quick re-tap) also counts.
-            bool fingersChanged = heldMask != _lastHeld || newLaneTouch;
-
-            if (fingersChanged)
-            {
-                _autoRepeats = 1;
-                if (plays && output == _lastOutput)
-                {
-                    output &= ~need;
-                    _retapNoteIndex = engine.NoteIndex;
-                }
-            }
-            else if (inReach && plays && engine.NoteIndex != _retapNoteIndex && output == _lastOutput &&
-                _autoRepeats > 0)
-            {
-                output &= ~need;
-                _autoRepeats--;
-                _retapNoteIndex = engine.NoteIndex;
-            }
+            int output = ForgivingOutput(next, need, untilNext, heldMask, newLaneTouch, engine.NoteIndex);
 
             // Open notes are hit by letting go of everything: a fresh tap on the lanes
             // presses for a frame and then lets go for as long as the open note is next.
@@ -518,6 +451,69 @@ namespace YARG.Input.Touch
             UpdateStarPower(engine);
         }
 
+        // ---- Forgiving taps (touch players) ----
+        // Accuracy is not the point: any tap on the highway plays the next note, whatever its
+        // frets (chords included), and holding a finger strums through fast repeats of the
+        // note just played.
+
+        /// <summary>How early a tap may come and still play the next note (it waits for it).</summary>
+        private const double TAP_EARLY = 0.22;
+        /// <summary>A tap that finds no note this long after it is dropped.</summary>
+        private const float TAP_EXPIRY = 0.25f;
+        /// <summary>Holding plays repeats of the last note when they follow within this gap.</summary>
+        private const double AUTO_STRUM_GAP = 0.3;
+
+        /// <summary>Taps waiting for a note, oldest first (fast runs can have several).</summary>
+        private readonly Queue<float> _pendingTaps = new();
+        private int _lastHitMask;
+        private double _lastHitTime = double.MinValue;
+        private int _lastHitIndex = -1;
+
+        private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, int noteIndex)
+        {
+            float now = Time.unscaledTime;
+            if (newTap)
+            {
+                _pendingTaps.Enqueue(now);
+            }
+            while (_pendingTaps.Count > 0 && now - _pendingTaps.Peek() > TAP_EXPIRY &&
+                (next == null || untilNext > TAP_EARLY))
+            {
+                _pendingTaps.Dequeue();
+            }
+
+            // Open notes have their own handling (letting go of everything).
+            if (next == null || need == 0)
+            {
+                return held != 0 ? _lastHitMask : 0;
+            }
+
+            bool inWindow = untilNext <= RETAP_LEAD;
+            bool tapWaiting = _pendingTaps.Count > 0 && untilNext <= TAP_EARLY;
+            bool autoStrum = held != 0 && need == _lastHitMask && noteIndex != _lastHitIndex &&
+                next.Time - _lastHitTime <= AUTO_STRUM_GAP;
+
+            if (inWindow && noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
+            {
+                if (_lastOutput == need)
+                {
+                    // The same frets are already down: let go for a frame so the press counts.
+                    return 0;
+                }
+                if (tapWaiting)
+                {
+                    _pendingTaps.Dequeue();
+                }
+                _lastHitMask = need;
+                _lastHitTime = next.Time;
+                _lastHitIndex = noteIndex;
+                return need;
+            }
+
+            // Between notes, a held finger keeps the last note's frets down (sustains).
+            return held != 0 ? _lastHitMask : 0;
+        }
+
         private bool FindPlayer()
         {
             if (_gameManager == null)
@@ -558,24 +554,6 @@ namespace YARG.Input.Touch
             return mask & 0b11111;
         }
 
-        /// <summary>
-        /// Chord shortcut: holding a chord's lowest fret and any of its higher frets plays the
-        /// whole chord (so 3 to 5 note chords are played with two fingers, rocking the upper
-        /// one between the chord's frets).
-        /// </summary>
-        private static int Effective(int held, GuitarNote note)
-        {
-            int need = FretMask(note);
-            if (need == 0 || (need & (need - 1)) == 0)
-            {
-                return held; // Open or single note.
-            }
-
-            int lowest = need & -need;
-            int upper = need & ~lowest;
-            return (held & lowest) != 0 && (held & upper) != 0 ? need : held;
-        }
-
         private int Pressed()
         {
             int mask = 0;
@@ -610,17 +588,16 @@ namespace YARG.Input.Touch
 
         // ---- Star power ----
 
-        private void OnTouchOffHighway(YARG.Core.Engine.BaseEngine engine)
+        /// <summary>A tap above the highway: sets off star power if it can (true).</summary>
+        private bool OnTouchOffHighway(YARG.Core.Engine.BaseEngine engine)
         {
             if (engine.CanStarPowerActivate && !engine.BaseStats.IsStarPowerActive)
             {
                 _starPowerPulse = 2; // Pressed for a couple of frames.
                 YARG.Helpers.Haptics.Play(YARG.Helpers.Haptics.Kind.Strong);
+                return true;
             }
-            else
-            {
-                YARG.Helpers.Haptics.Play();
-            }
+            return false;
         }
 
         private void UpdateStarPower(YARG.Core.Engine.BaseEngine engine)
@@ -645,7 +622,11 @@ namespace YARG.Input.Touch
         /// from the track camera: lanes run from the bottom of the screen up to
         /// <see cref="LANE_TOP"/> of the way from the strike line to the far end.
         /// </summary>
-        private int LaneAt(Vector2 position)
+        /// <summary>
+        /// The lane under a screen position. Beside the highway counts as the nearest lane
+        /// (big thumbs); above it is -1 (star power), unless <paramref name="anywhere"/>.
+        /// </summary>
+        private int LaneAt(Vector2 position, bool anywhere = false)
         {
             var camera = _player.TrackCamera;
             if (camera == null)
@@ -681,7 +662,7 @@ namespace YARG.Input.Touch
                     $"screen {Screen.width}x{Screen.height} cam {camera.pixelRect} target {(camera.targetTexture ? camera.targetTexture.width + "x" + camera.targetTexture.height : "screen")}");
             }
 
-            if (position.y > topLeft.y)
+            if (position.y > topLeft.y && !anywhere)
             {
                 return -1; // Above the lanes.
             }
@@ -692,10 +673,8 @@ namespace YARG.Input.Touch
                 : 0f;
             float left = Mathf.Lerp(strikeLeft.x, topLeft.x, t);
             float right = Mathf.Lerp(strikeRight.x, topRight.x, t);
-            if (position.x < left || position.x > right)
-            {
-                return -1;
-            }
+            // Beside the highway: the nearest lane (clamped below).
+            position.x = Mathf.Clamp(position.x, left, right - 0.5f);
 
             int lane = Mathf.FloorToInt((position.x - left) / (right - left) * _frets.Length);
             return Mathf.Clamp(lane, 0, _frets.Length - 1);

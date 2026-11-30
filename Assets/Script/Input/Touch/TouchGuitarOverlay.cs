@@ -80,9 +80,12 @@ namespace YARG.Input.Touch
 
             // The PADS pill and its arrow are retired: Touch Tap Mode plays on the highway
             // itself, and the classic pads show by themselves when that mode is off.
+            // Removed outright (not just hidden), so no "PADS" label can show again.
             SetPillShown(false, animate: false);
-            _toggleRect.gameObject.SetActive(false);
-            transform.Find("Pads Arrow").gameObject.SetActive(false);
+            Destroy(_toggleRect.gameObject);
+            Destroy(transform.Find("Pads Arrow").gameObject);
+            _toggleRect = null;
+            _toggleLabel = null;
 
             ApplySafeArea();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -299,6 +302,10 @@ namespace YARG.Input.Touch
 
         private void SetPillShown(bool shown, bool animate)
         {
+            if (_toggleRect == null || _arrowGroup == null)
+            {
+                return; // The pill is retired.
+            }
             _pillShown = shown;
             _toggleGroup.interactable = shown;
             _toggleGroup.blocksRaycasts = shown;
@@ -394,7 +401,10 @@ namespace YARG.Input.Touch
             _pads.alpha = visible ? 1f : 0f;
             _pads.interactable = visible;
             _pads.blocksRaycasts = visible;
-            _toggleLabel.text = visible ? "HIDE" : "PADS";
+            if (_toggleLabel != null)
+            {
+                _toggleLabel.text = visible ? "HIDE" : "PADS";
+            }
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)

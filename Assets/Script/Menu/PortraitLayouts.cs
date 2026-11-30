@@ -32,6 +32,45 @@ namespace YARG.Menu
         /// Pause menu in portrait: under the stats line, its options larger (they only take the
         /// left of the screen otherwise).
         /// </summary>
+        // Panels kept inside the safe area by IosMenuLayout are moved through it (by the anchors
+        // they were given), so the safe-area padding stays right in both orientations.
+        private static readonly Dictionary<RectTransform, (Vector2 min, Vector2 max)> _originals = new();
+
+        /// <summary>How far portrait lowers the top of the menus (room for the status line).</summary>
+        private const float PORTRAIT_TOP_DROP = 0.035f;
+
+        /// <summary>
+        /// Lowers a fitted panel's top edge in portrait, or puts it back. False when the rect
+        /// is not one IosMenuLayout fits (the caller moves it itself then).
+        /// </summary>
+        private static bool PlaceTop(RectTransform rect, bool portrait)
+        {
+            if (!_originals.TryGetValue(rect, out var original))
+            {
+                if (!IosMenuLayout.TryGetPlacement(rect, out var min, out var max))
+                {
+                    return false;
+                }
+                original = (min, max);
+                _originals[rect] = original;
+            }
+            var anchorMin = original.min;
+            var anchorMax = original.max;
+            if (portrait)
+            {
+                bool flat = original.max.y - original.min.y < 0.0001f;
+                anchorMax.y -= PORTRAIT_TOP_DROP;
+                if (flat)
+                {
+                    anchorMin.y = anchorMax.y;
+                }
+            }
+            IosMenuLayout.Place(rect, anchorMin, anchorMax);
+            return true;
+        }
+
+        private static bool IsPlaced(RectTransform rect) => _originals.ContainsKey(rect);
+
         private sealed class PauseMenuPortrait : MonoBehaviour
         {
             private const float TOP = 0.905f;
@@ -52,15 +91,19 @@ namespace YARG.Menu
                 RestoreOptions();
                 foreach (var (rect, state) in _saved)
                 {
-                    if (rect != null)
+                    if (rect == null)
+                    {
+                        continue;
+                    }
+                    if (!PlaceTop(rect, false))
                     {
                         rect.anchorMin = state.min;
                         rect.anchorMax = state.max;
-                        rect.pivot = state.pivot;
-                        rect.offsetMin = state.offMin;
-                        rect.offsetMax = state.offMax;
-                        rect.localScale = state.scale;
                     }
+                    rect.pivot = state.pivot;
+                    rect.offsetMin = state.offMin;
+                    rect.offsetMax = state.offMax;
+                    rect.localScale = state.scale;
                 }
                 if (portrait == 0)
                 {
@@ -73,18 +116,21 @@ namespace YARG.Menu
                     {
                         continue;
                     }
-                    _saved[rect] = (rect.anchorMin, rect.anchorMax, rect.pivot, rect.offsetMin, rect.offsetMax, rect.localScale);
+                    _saved.TryAdd(rect, (rect.anchorMin, rect.anchorMax, rect.pivot, rect.offsetMin, rect.offsetMax, rect.localScale));
                     var offMin = rect.offsetMin;
                     var offMax = rect.offsetMax;
-                    rect.anchorMax = new Vector2(rect.anchorMax.x, TOP);
-                    if (Mathf.Approximately(rect.anchorMin.y, rect.anchorMax.y) || rect.anchorMin.y > TOP)
+                    if (!PlaceTop(rect, true))
                     {
-                        rect.anchorMin = new Vector2(rect.anchorMin.x, TOP);
+                        rect.anchorMax = new Vector2(rect.anchorMax.x, TOP);
+                        if (Mathf.Approximately(rect.anchorMin.y, rect.anchorMax.y) || rect.anchorMin.y > TOP)
+                        {
+                            rect.anchorMin = new Vector2(rect.anchorMin.x, TOP);
+                        }
                     }
                     rect.offsetMin = offMin;
                     rect.offsetMax = offMax;
 
-                    if (child.name != "Header" && rect.anchorMin.y < TOP)
+                    if (child.name != "Header" && rect.anchorMax.y - rect.anchorMin.y > 0.01f)
                     {
                         // Larger, keeping its top-left corner and the space it fills.
                         var size = rect.rect.size;
@@ -163,14 +209,18 @@ namespace YARG.Menu
 
                 foreach (var (rect, state) in _saved)
                 {
-                    if (rect != null)
+                    if (rect == null)
+                    {
+                        continue;
+                    }
+                    if (!(IsPlaced(rect) && PlaceTop(rect, false)))
                     {
                         rect.anchorMin = state.min;
                         rect.anchorMax = state.max;
-                        rect.anchoredPosition = state.pos;
-                        rect.sizeDelta = state.size;
-                        rect.localScale = state.scale;
                     }
+                    rect.anchoredPosition = state.pos;
+                    rect.sizeDelta = state.size;
+                    rect.localScale = state.scale;
                 }
                 if (portrait == 0)
                 {
@@ -182,8 +232,11 @@ namespace YARG.Menu
                     if (transform.Find(name) is RectTransform part)
                     {
                         Save(part);
-                        part.anchorMin = new Vector2(part.anchorMin.x, TOP);
-                        part.anchorMax = new Vector2(part.anchorMax.x, TOP);
+                        if (!PlaceTop(part, true))
+                        {
+                            part.anchorMin = new Vector2(part.anchorMin.x, TOP);
+                            part.anchorMax = new Vector2(part.anchorMax.x, TOP);
+                        }
                     }
                 }
                 if (transform.Find("Menu") is RectTransform card)
@@ -220,7 +273,6 @@ namespace YARG.Menu
         private sealed class MusicLibraryPortrait : MonoBehaviour
         {
             private const float SPLIT = 0.5f;         // The detail card takes the bottom of the screen up to here.
-            private const float MENU_TOP = 0.905f;    // Leaves room for the stats line above the menu.
             private const float HEADER_HEIGHT = 250f;
             private const float DIFFICULTIES_HEIGHT = 270f;
             private const float COVER_OVERHANG = 44f; // The cover's play button hangs below its box.
@@ -335,6 +387,7 @@ namespace YARG.Menu
 
                 if (!portrait)
                 {
+                    PlaceTop((RectTransform) transform, false);
                     foreach (var (rect, state) in _saved)
                     {
                         if (rect != null)
@@ -372,7 +425,7 @@ namespace YARG.Menu
                 const float bottomReserve = 300f;
 
                 // The menu starts lower, under the stats line.
-                Set((RectTransform) transform, new Vector2(0f, 0.04f), new Vector2(1f, MENU_TOP), Vector2.zero, Vector2.zero);
+                PlaceTop((RectTransform) transform, true);
 
                 Set(left, new Vector2(0f, SPLIT), new Vector2(1f, 1f), new Vector2(SIDE, GAP / 2f), new Vector2(-SIDE, 0f));
                 Set(sidebar, new Vector2(0f, 0f), new Vector2(1f, SPLIT), new Vector2(SIDE, bottomReserve), new Vector2(-SIDE, -GAP / 2f));

@@ -293,8 +293,6 @@ namespace YARG.Settings
             public ToggleSetting TouchAutoStarPower { get; } = new(false);
             public ToggleSetting TouchMarkers { get; } = new(true);
 
-            // Festival theme (YARG.Menu.FestivalTheme), from the Festival Skin mod by Claude Strife.
-            public ToggleSetting FestivalTheme { get; } = new(false);
 
             // iOS port: Taptic Engine feedback strength, percent (0 = off); YARG.Helpers.Haptics.
             public ToggleSetting Haptics { get; } = new(true);

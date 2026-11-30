@@ -32,7 +32,8 @@ namespace YARG.Menu
         private bool _wasOn;
         private float _nextScan;
 
-        public static bool On => SettingsManager.SettingContainer.IsInitialized && SettingsManager.Settings.FestivalTheme.Value;
+        /// <summary>YARG Mobile: the Festival look is the game's only skin (no setting).</summary>
+        public static bool On => true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()

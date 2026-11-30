@@ -112,6 +112,16 @@ namespace YARG.Menu.ProfileList
             }
 
             _uneditableMessageGroup.SetActive(bindingSet.IsHardcoded);
+
+#if UNITY_IOS || YARG_MOBILE_UI
+            // YARG mobile ports: just the frets to bind (no dummy controller or lefty names).
+            _leftyNamesGroup.SetActive(false);
+            if (_dummyControllerDropdownRect != null)
+            {
+                var dummyGroup = _dummyControllerDropdownRect.GetComponentInParent<DummyControllerToolipTrigger>(true);
+                (dummyGroup != null ? dummyGroup.gameObject : _dummyControllerDropdownRect.gameObject).SetActive(false);
+            }
+#endif
         }
 
         private void RefreshQuickBindButton()

@@ -164,6 +164,29 @@ namespace YARG.Menu
         /// instead of setting the anchors directly once the element may have been fitted, so a
         /// layout change (rotation) is kept and fitted again.
         /// </summary>
+        /// <summary>
+        /// The anchors a safe-area-fitted rect was given (before fitting), if it is one.
+        /// Change them with <see cref="Place"/> so the fitting stays right.
+        /// </summary>
+        public static bool TryGetPlacement(RectTransform rect, out Vector2 anchorMin, out Vector2 anchorMax)
+        {
+            anchorMin = anchorMax = default;
+            if (_instance == null)
+            {
+                return false;
+            }
+            foreach (var state in _instance._canvases.Values)
+            {
+                int index = state.Fitted.FindIndex(f => f.Rect == rect);
+                if (index >= 0)
+                {
+                    (_, anchorMin, anchorMax) = state.Fitted[index];
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static void Place(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax)
         {
             rect.anchorMin = anchorMin;

@@ -104,6 +104,23 @@ internal static class Hud
 			}
 		}
 
+		/// <summary>iOS port: shrink-to-fit on or off (off restores the fixed size).</summary>
+		public void Fit(bool on, float size)
+		{
+			foreach (var text in new[] { Main, Shadow })
+			{
+				if ((Object)(object)text == (Object)null || text.enableAutoSizing == on)
+				{
+					continue;
+				}
+				text.enableAutoSizing = on;
+				text.enableWordWrapping = false;
+				text.fontSizeMax = size;
+				text.fontSizeMin = size * 0.25f;
+				text.fontSize = size;
+			}
+		}
+
 		public void Move(Vector2 pos, Vector2 size)
 		{
 			//IL_0006: Unknown result type (might be due to invalid IL or missing references)
@@ -616,6 +633,7 @@ internal static class Hud
 			_badgeX = float.NaN;
 			_highwaySettled = false;
 			_introArtist.Set(text4);
+			FitIntroToPortrait();
 			int bars = 0;
 			if (flag2)
 			{
@@ -703,8 +721,15 @@ internal static class Hud
 			}
 			num8 = Mathf.Clamp((num15 - 40f - 24f) / 580f, 0.4f, 0.64f);
 		}
-		_introArtist.Move(new Vector2(40f + _introSwing, num10), new Vector2(1400f, 60f));
-		_introTitle.Move(new Vector2(38f + _introSwing, num10 - 58f), new Vector2(1700f, 100f));
+		// iOS port: in portrait the intro title and artist fit the screen's width (long titles
+		// shrink instead of running off the side).
+		bool introPortrait = Screen.height > Screen.width;
+		// (From the screen's shape: the canvas scale is not settled in the intro's first frames.)
+		float introWidth = introPortrait ? 1080f * Screen.width / Mathf.Max(1f, Screen.height) - 80f : 0f;
+		_introArtist.Fit(introPortrait, 46f);
+		_introTitle.Fit(introPortrait, 82f);
+		_introArtist.Move(new Vector2(40f + _introSwing, num10), new Vector2(introPortrait ? introWidth : 1400f, 60f));
+		_introTitle.Move(new Vector2(38f + _introSwing, num10 - 58f), new Vector2(introPortrait ? introWidth : 1700f, 100f));
 		if (_leftScale <= 0f)
 		{
 			_leftScale = num8;
@@ -1116,6 +1141,36 @@ internal static class Hud
 	private static float _badgeSize;
 	private static float _footLeft = float.NaN;
 	private static float _panelSwing;
+
+	/// <summary>
+	/// iOS port: in portrait the intro title and artist fit the screen's width as soon as they
+	/// are set (the intro plays before the highway shows).
+	/// </summary>
+	private static void FitIntroToPortrait()
+	{
+		if (_introArtist == null || _introTitle == null)
+		{
+			return;
+		}
+		bool portrait = Screen.height > Screen.width;
+		_introArtist.Fit(portrait, 46f);
+		_introTitle.Fit(portrait, 82f);
+		if (portrait)
+		{
+			// The HUD canvas is 1080 units tall (matched to the height), so this wide.
+			float width = 1080f * Screen.width / Mathf.Max(1f, Screen.height) - 80f;
+			_introArtist.Rect.sizeDelta = new Vector2(width, 60f);
+			_introTitle.Rect.sizeDelta = new Vector2(width, 100f);
+			if ((Object)(object)_introTitle.Shadow != (Object)null)
+			{
+				((TMP_Text)_introTitle.Shadow).rectTransform.sizeDelta = new Vector2(width, 100f);
+			}
+			if ((Object)(object)_introArtist.Shadow != (Object)null)
+			{
+				((TMP_Text)_introArtist.Shadow).rectTransform.sizeDelta = new Vector2(width, 60f);
+			}
+		}
+	}
 	private const float PORTRAIT_TOP_GAP = 90f;
 	internal static float PortraitCardRight = float.NaN;
 	internal static float PortraitCardCentreY;
@@ -1681,6 +1736,7 @@ internal static class Hud
 			_introArtist.Move(new Vector2(40f, 404f), new Vector2(1400f, 60f));
 			_introTitle = Text("Intro Title", (Transform)(object)val2, 82f, Color.white, (TextAlignmentOptions)1025, new Color(0.2f, 0.1f, 0.6f, 0.7f));
 			_introTitle.Move(new Vector2(38f, 346f), new Vector2(1700f, 100f));
+			FitIntroToPortrait();
 			ApplyFonts();
 			ShowArt(null);
 			Plugin.Log.LogInfo((object)("HUD pictures: " + Gfx.Report));

@@ -137,6 +137,18 @@ namespace YARG.Editor.IosPort
                     return Find(arg);
                 case "touch":
                     return Touch(arg);
+                case "android" when !Application.isPlaying:
+                    // Runs the build right here (a delayCall waits for the editor window to be
+                    // focused). The result is written once the build is done.
+                    try
+                    {
+                        var report = YARG.Editor.AndroidPort.AndroidPortBuild.BuildApk();
+                        return $"Android build {report.summary.result}: {report.summary.totalErrors} errors";
+                    }
+                    catch (Exception e)
+                    {
+                        return "Android build failed: " + e.Message;
+                    }
                 case "android":
                     // Builds the APK after this command returns (the build switches the editor
                     // to Android and takes a while).
@@ -162,6 +174,12 @@ namespace YARG.Editor.IosPort
                 case "editorname":
                     YARG.Editor.AndroidPort.AndroidPortBuild.RestoreEditorName();
                     return "product name: " + PlayerSettings.productName;
+                case "tmp":
+                    return string.Join("\n", Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>()
+                        .Where(t => t.gameObject.scene.IsValid() && t.name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0)
+                        .Select(t => $"{GetPath(t.transform)}: text='{t.text}' size={t.fontSize} auto={t.enableAutoSizing} " +
+                            $"min={t.fontSizeMin} max={t.fontSizeMax} wrap={t.textWrappingMode} rect={t.rectTransform.rect.size} " +
+                            $"bounds={t.textBounds.size}"));
                 case "objects":
                     return Objects(arg);
                 case "canvases":
