@@ -755,6 +755,8 @@ namespace YARG.Menu.ScoreScreen
         private Vector2 _scrollOffsetMin, _scrollOffsetMax, _scrollPivot;
         private TextWrappingModes _bandScoreWrap;
         private HorizontalAlignmentOptions _bandScoreAlign;
+        private Vector2 _scoreBoxPosition;
+        private const float PORTRAIT_SCORE_SHIFT = 45f;
         private GameObject _bigContinue;
 
         private void LateUpdate()
@@ -783,6 +785,10 @@ namespace YARG.Menu.ScoreScreen
                 _scrollPivot = scroll.pivot;
                 _bandScoreWrap = _bandScore.textWrappingMode;
                 _bandScoreAlign = _bandScore.horizontalAlignment;
+                if (_bandScore.transform.parent is RectTransform box)
+                {
+                    _scoreBoxPosition = box.anchoredPosition;
+                }
             }
 
             scroll.offsetMin = _scrollOffsetMin;
@@ -799,9 +805,12 @@ namespace YARG.Menu.ScoreScreen
             buttonRect.anchorMin = new Vector2(0.06f, scroll.anchorMin.y);
             buttonRect.anchorMax = new Vector2(0.94f, scroll.anchorMin.y);
             buttonRect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
-            // One player: the card shows the same score, and the header has no room for it
-            // beside the stars.
-            _bandScore.enabled = !(portrait && _humanPlayerCount <= 1);
+            // Its box was laid out for a wide header: in portrait the score sits further left,
+            // clear of the band stars.
+            if (_bandScore.transform.parent is RectTransform scoreBox)
+            {
+                scoreBox.anchoredPosition = _scoreBoxPosition + (portrait ? new Vector2(-PORTRAIT_SCORE_SHIFT, 0f) : Vector2.zero);
+            }
             if (!portrait)
             {
                 return;
