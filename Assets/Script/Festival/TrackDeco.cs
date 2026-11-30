@@ -196,8 +196,58 @@ internal sealed class TrackDeco : SkinPart
 		{
 			AddPiece("Festival Lane Line", mesh5, Mats.Blend, new Vector3(-1f + 0.4f * (float)l, 0.002f, 0f));
 		}
+		FitToHighwayLength();
 		Active = true;
 		Apply();
+	}
+
+	/// <summary>
+	/// iOS port: the deco is drawn for the default highway; a longer or shorter highway (the
+	/// profile's Highway Length) stretches everything past the strike line to match, so the
+	/// streak glow, star power edges and rails reach the end of the highway.
+	/// </summary>
+	private void FitToHighwayLength()
+	{
+		float length = 1f;
+		try
+		{
+			length = _player.Player.Profile.HighwayLength;
+		}
+		catch
+		{
+		}
+		const float strike = TrackPlayer.STRIKE_LINE_POS;
+		float k = (TrackPlayer.DEFAULT_ZERO_FADE_POS * length - strike) / (TrackPlayer.DEFAULT_ZERO_FADE_POS - strike);
+		if (Mathf.Abs(k - 1f) < 0.001f || k <= 0f)
+		{
+			return;
+		}
+		float Map(float z) => z > strike ? strike + (z - strike) * k : z;
+
+		var done = new System.Collections.Generic.HashSet<Mesh>();
+		foreach (Transform child in transform)
+		{
+			var position = child.localPosition;
+			if (child.name.Contains("Glint") || child.name.Contains("Bloom"))
+			{
+				// Small sprites: only moved, not stretched.
+				child.localPosition = new Vector3(position.x, position.y, Map(position.z));
+				continue;
+			}
+			var filter = child.GetComponent<MeshFilter>();
+			if (filter == null || filter.sharedMesh == null || !done.Add(filter.sharedMesh))
+			{
+				continue;
+			}
+			var mesh = filter.sharedMesh;
+			var vertices = mesh.vertices;
+			for (int i = 0; i < vertices.Length; i++)
+			{
+				vertices[i].z = Map(vertices[i].z + position.z) - position.z;
+			}
+			mesh.vertices = vertices;
+			mesh.RecalculateBounds();
+		}
 	}
 }
 }

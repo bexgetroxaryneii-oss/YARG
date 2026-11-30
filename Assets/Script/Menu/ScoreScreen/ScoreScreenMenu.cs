@@ -738,5 +738,127 @@ namespace YARG.Menu.ScoreScreen
             }
 #endif
         }
+
+#if UNITY_IOS || UNITY_ANDROID || YARG_MOBILE_UI
+        // ---- Mobile ports: portrait layout ----
+        // The score screen is laid out for a wide screen: in portrait the score cards are
+        // enlarged to fill the width (their stats scroll inside), the band score stays on one
+        // line, and a big Continue button sits under the cards.
+
+        private const float PORTRAIT_CARD_WIDTH = 485f;
+        private const float PORTRAIT_BUTTON_HEIGHT = 150f;
+
+        private bool _portraitApplied;
+        private Vector2 _portraitParentSize;
+        private Vector2 _portraitAnchorMin;
+        private bool _portraitSaved;
+        private Vector2 _scrollOffsetMin, _scrollOffsetMax, _scrollPivot;
+        private TextWrappingModes _bandScoreWrap;
+        private HorizontalAlignmentOptions _bandScoreAlign;
+        private GameObject _bigContinue;
+
+        private void LateUpdate()
+        {
+            bool portrait = Screen.height > Screen.width;
+            if (_cardScrollRect == null)
+            {
+                return;
+            }
+            var scroll = (RectTransform) _cardScrollRect.transform;
+            var parentSize = ((RectTransform) scroll.parent).rect.size;
+            // Redone when the screen turns or the canvas is resized (it is not laid out yet
+            // on the first frames).
+            if (portrait == _portraitApplied && parentSize == _portraitParentSize && scroll.anchorMin == _portraitAnchorMin)
+            {
+                return;
+            }
+            _portraitApplied = portrait;
+            _portraitParentSize = parentSize;
+            _portraitAnchorMin = scroll.anchorMin;
+            if (!_portraitSaved)
+            {
+                _portraitSaved = true;
+                _scrollOffsetMin = scroll.offsetMin;
+                _scrollOffsetMax = scroll.offsetMax;
+                _scrollPivot = scroll.pivot;
+                _bandScoreWrap = _bandScore.textWrappingMode;
+                _bandScoreAlign = _bandScore.horizontalAlignment;
+            }
+
+            scroll.offsetMin = _scrollOffsetMin;
+            scroll.offsetMax = _scrollOffsetMax;
+            scroll.pivot = _scrollPivot;
+            scroll.localScale = Vector3.one;
+            _bandScore.textWrappingMode = portrait ? TextWrappingModes.NoWrap : _bandScoreWrap;
+            // The squeezed score box has no width: the score reads leftward from the stars.
+            _bandScore.horizontalAlignment = portrait ? HorizontalAlignmentOptions.Right : _bandScoreAlign;
+            EnsureBigContinue(scroll);
+            _bigContinue.SetActive(portrait);
+            // Kept just under the cards (the safe-area fitting may move the scroll view's anchors).
+            var buttonRect = (RectTransform) _bigContinue.transform;
+            buttonRect.anchorMin = new Vector2(0.06f, scroll.anchorMin.y);
+            buttonRect.anchorMax = new Vector2(0.94f, scroll.anchorMin.y);
+            buttonRect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
+            // One player: the card shows the same score, and the header has no room for it
+            // beside the stars.
+            _bandScore.enabled = !(portrait && _humanPlayerCount <= 1);
+            if (!portrait)
+            {
+                return;
+            }
+
+            // Room for the button below; the rest is filled by the scaled-up cards.
+            // (The card's result banner hangs below its bottom edge: leave room for it too.)
+            scroll.offsetMin += new Vector2(0f, PORTRAIT_BUTTON_HEIGHT + 110f);
+            // The scroll view's size, worked out from its anchors (its rect may not be updated yet).
+            var size = Vector2.Scale(parentSize, scroll.anchorMax - scroll.anchorMin) + scroll.offsetMax - scroll.offsetMin;
+            if (size.x < 100f || size.y < 100f)
+            {
+                return;
+            }
+            float scale = Mathf.Clamp(0.94f * size.x / PORTRAIT_CARD_WIDTH, 1f, 2.2f);
+            var shrink = size - size / scale;
+            scroll.offsetMin += shrink / 2f;
+            scroll.offsetMax -= shrink / 2f;
+            scroll.pivot = new Vector2(0.5f, 0.5f);
+            scroll.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        private void EnsureBigContinue(RectTransform scroll)
+        {
+            if (_bigContinue != null)
+            {
+                return;
+            }
+
+            _bigContinue = new GameObject("[Big Continue]", typeof(RectTransform));
+            var rect = (RectTransform) _bigContinue.transform;
+            rect.SetParent(scroll.parent, false);
+            rect.anchorMin = new Vector2(0.06f, scroll.anchorMin.y);
+            rect.anchorMax = new Vector2(0.94f, scroll.anchorMin.y);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
+            rect.sizeDelta = new Vector2(0f, PORTRAIT_BUTTON_HEIGHT);
+
+            var image = _bigContinue.AddComponent<Image>();
+            image.color = new Color(0.98f, 0.8f, 0.2f);
+            var button = _bigContinue.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => _continueButtonEntry.Invoke());
+
+            var label = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            label.rectTransform.SetParent(rect, false);
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.font = _songTitle.font;
+            label.fontSize = 64f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
+            label.color = new Color(0.08f, 0.06f, 0.16f);
+            label.raycastTarget = false;
+            label.text = Localize.Key("Menu.Common.Continue").ToUpperInvariant();
+        }
+#endif
     }
 }

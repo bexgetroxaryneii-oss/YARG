@@ -570,6 +570,8 @@ namespace YARG.Input.Touch
 
         /// <summary>How early a tap may come and still play the next note (at once).</summary>
         private const double TAP_REACH = 0.11;
+        /// <summary>An earlier tap than TAP_REACH still counts, on the beat, if the finger stays down.</summary>
+        private const double EARLY_HOLD_REACH = 0.4;
         /// <summary>How long a tap may wait to be used (the let-go frame).</summary>
         private const float TAP_HOLD_OVER = 0.08f;
         /// <summary>Holding plays repeats of the last note when they follow within this gap.</summary>
@@ -581,6 +583,8 @@ namespace YARG.Input.Touch
         private double _lastHitTime = double.MinValue;
         private int _lastHitIndex = -1;
         private float _lastTapTime = float.MinValue;
+        /// <summary>The note an early tap was meant for (it plays on the beat if still held).</summary>
+        private double _earlyTapNote = double.NaN;
         /// <summary>Touches this close together count as one tap.</summary>
         private const float TAP_MERGE = 0.05f;
         /// <summary>How far into a new lane a sliding finger must go to count (about 2 mm).</summary>
@@ -593,6 +597,7 @@ namespace YARG.Input.Touch
             _lastHitTime = double.MinValue;
             _lastHitIndex = -1;
             _lastTapTime = float.MinValue;
+            _earlyTapNote = double.NaN;
             _openPulse = false;
             _openNote = null;
         }
@@ -617,6 +622,12 @@ namespace YARG.Input.Touch
                 {
                     _pendingTaps.Enqueue(now);
                 }
+                else if (next != null && untilNext > TAP_REACH && untilNext <= EARLY_HOLD_REACH)
+                {
+                    // Too early to play now; if the fingers stay on the note's lanes it plays on
+                    // the beat (hold yellow, put blue down a bit early for the yellow-blue).
+                    _earlyTapNote = next.Time;
+                }
             }
             // A tap waits at most a couple of frames (for the let-go frame below).
             while (_pendingTaps.Count > 0 && now - _pendingTaps.Peek() > TAP_HOLD_OVER)
@@ -637,7 +648,9 @@ namespace YARG.Input.Touch
             // early. Hold green and red and a green-red trill plays itself; hold green, tap red,
             // and every other note is the held one. A run starts with a real tap.
             bool covered = (need & ~held) == 0;
-            bool autoStrum = held != 0 && covered && untilNext <= 0.0 &&
+            bool earlyTapHeld = held != 0 && covered && untilNext <= 0.0 &&
+                System.Math.Abs(next.Time - _earlyTapNote) < 1e-6;
+            bool autoStrum = earlyTapHeld || held != 0 && covered && untilNext <= 0.0 &&
                 next.Time > _lastHitTime && next.Time - _lastHitTime <= AUTO_STRUM_GAP;
 
             if (noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
