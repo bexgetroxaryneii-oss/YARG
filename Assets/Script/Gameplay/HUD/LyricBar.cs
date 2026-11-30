@@ -282,5 +282,100 @@ namespace YARG.Gameplay.HUD
             }
             SetFadeTime(targetVisualTime);
         }
+
+#if UNITY_IOS || UNITY_ANDROID || YARG_MOBILE_UI
+        // ---- Mobile ports: a bigger lyric bar in portrait ----
+        // Twice the size, grown upward from where it was to just under the screen's safe area
+        // (clear of the Dynamic Island). If there is not that much room above it, the panels
+        // below are pushed down by the difference (see PortraitPush).
+
+        private const float PORTRAIT_SCALE = 2f;
+        private const float PORTRAIT_TOP_MARGIN = 6f; // Canvas units under the safe area.
+
+        /// <summary>Screen y (pixels) of the lyric bar's bottom edge in portrait; NaN when not shown.</summary>
+        public static float PortraitBottom = float.NaN;
+        /// <summary>Screen pixels the bigger lyric bar needs the panels below it to move down.</summary>
+        public static float PortraitPush;
+
+        private bool _layoutSaved;
+        private Vector2 _savedPivot, _savedPosition, _savedSize;
+        private Vector3 _savedScale;
+        private string _layoutKey;
+        private readonly Vector3[] _corners = new Vector3[4];
+
+        private void LateUpdate()
+        {
+            bool portrait = Screen.height > Screen.width;
+            bool shown = portrait && _lyricTextObjects != null && isActiveAndEnabled;
+            string key = $"{shown} {Screen.width}x{Screen.height} {Screen.safeArea}";
+            if (key == _layoutKey)
+            {
+                return;
+            }
+            _layoutKey = key;
+
+            var rect = (RectTransform) transform;
+            if (!_layoutSaved)
+            {
+                _layoutSaved = true;
+                _savedPivot = rect.pivot;
+                _savedPosition = rect.anchoredPosition;
+                _savedSize = rect.sizeDelta;
+                _savedScale = rect.localScale;
+            }
+            rect.pivot = _savedPivot;
+            rect.anchoredPosition = _savedPosition;
+            rect.sizeDelta = _savedSize;
+            rect.localScale = _savedScale;
+            PortraitBottom = float.NaN;
+            PortraitPush = 0f;
+            if (!shown)
+            {
+                return;
+            }
+
+            // Where it is now, in screen pixels (an overlay canvas's world space).
+            rect.GetWorldCorners(_corners);
+            float bottom = _corners[0].y;
+            float height = _corners[1].y - bottom;
+            float width = rect.rect.width;
+            var canvas = rect.GetComponentInParent<Canvas>().rootCanvas;
+            float pixelsPerUnit = canvas.scaleFactor;
+            if (height <= 1f || width <= 1f || pixelsPerUnit <= 0f)
+            {
+                _layoutKey = null; // Not laid out yet: try again next frame.
+                return;
+            }
+
+            // Half as wide, then doubled: the same width on screen, everything twice as big.
+            rect.sizeDelta = new Vector2(_savedSize.x - width / 2f, _savedSize.y);
+            rect.localScale = new Vector3(PORTRAIT_SCALE, PORTRAIT_SCALE, 1f);
+
+            float newHeight = height * PORTRAIT_SCALE;
+            float safeTop = Screen.safeArea.yMax - PORTRAIT_TOP_MARGIN * pixelsPerUnit;
+            float newBottom = Mathf.Min(bottom, safeTop - newHeight);
+            PortraitPush = bottom - newBottom;
+            PortraitBottom = newBottom;
+
+            // Place by the bottom edge (pivot at the bottom, centre stays put horizontally).
+            float bottomShift = newBottom - bottom;
+            rect.pivot = new Vector2(_savedPivot.x, 0f);
+            rect.anchoredPosition = new Vector2(_savedPosition.x,
+                _savedPosition.y - _savedSize.y * _savedPivot.y + bottomShift / pixelsPerUnit);
+
+            // Long lines shrink to fit the width rather than spill over.
+            foreach (var text in GetComponentsInChildren<TMPro.TMP_Text>(true))
+            {
+                text.fontSizeMin = Mathf.Min(text.fontSizeMin, 10f);
+            }
+        }
+
+        private void OnDisable()
+        {
+            PortraitBottom = float.NaN;
+            PortraitPush = 0f;
+            _layoutKey = null;
+        }
+#endif
     }
 }

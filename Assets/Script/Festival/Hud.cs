@@ -764,6 +764,8 @@ internal static class Hud
 			// left under the status line, the pause button beside it on the right.
 			float canvasWidth = Screen.width * num3;
 			float top = (Screen.safeArea.yMax) * num3 - PORTRAIT_TOP_GAP;
+			// Room for the bigger portrait lyric bar when it could not all grow upward.
+			top -= YARG.Gameplay.HUD.LyricBar.PortraitPush * num3;
 			float safeLeft = Screen.safeArea.xMin * num3;
 			float scale = Mathf.Clamp((canvasWidth - safeLeft - PORTRAIT_SIDE * 2f) * PORTRAIT_PANEL_SHARE / 620f, 0.3f, 1.2f);
 			val7 = new Vector3(scale, scale, 1f);

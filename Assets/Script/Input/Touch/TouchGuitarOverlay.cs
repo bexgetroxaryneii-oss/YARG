@@ -130,6 +130,26 @@ namespace YARG.Input.Touch
             {
                 _pauseButton.SetActive(showPause);
             }
+            PlacePauseButton();
+        }
+
+        private const float PAUSE_TOP = -100f; // Below the FPS / clock line.
+
+        /// <summary>Portrait with lyrics: the pause button sits just under the (bigger) lyric bar.</summary>
+        private void PlacePauseButton()
+        {
+            var rect = (RectTransform) _pauseButton.transform;
+            float y = PAUSE_TOP;
+            float lyricBottom = YARG.Gameplay.HUD.LyricBar.PortraitBottom;
+            if (!float.IsNaN(lyricBottom) &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_safeArea, new Vector2(0f, lyricBottom), null, out var local))
+            {
+                y = Mathf.Min(PAUSE_TOP, local.y - _safeArea.rect.yMax - 14f);
+            }
+            if (!Mathf.Approximately(rect.anchoredPosition.y, y))
+            {
+                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
+            }
         }
 
         private GameObject _pauseButton;
@@ -147,7 +167,7 @@ namespace YARG.Input.Touch
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(1f, 1f);
             rect.sizeDelta = new Vector2(120f, 80f);
-            rect.anchoredPosition = new Vector2(-24f, -100f); // Below the FPS / clock line.
+            rect.anchoredPosition = new Vector2(-24f, PAUSE_TOP);
 
             YARG.Menu.IosTouchStyle.AddRoundedImage(rect.gameObject, YARG.Menu.IosTouchStyle.OutlineColor);
             var fill = NewRect("Fill", rect);
