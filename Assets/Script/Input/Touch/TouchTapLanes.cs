@@ -229,13 +229,17 @@ namespace YARG.Input.Touch
 
         public static bool TestBotOn;
         public static bool TestBotSweep;
+        public static bool TestBotSloppy;
         private int _botLane = -1;
         public static string TestBotStatus = "not running";
         private int _botNoteIndex = -1;
 
         private void DriveTestBot(GuitarNote next, double untilNext, int noteIndex)
         {
-            const double LEAD = 0.015;
+            // Human-ish timing: each note is tapped somewhere from 100 ms early to 70 ms late.
+            double LEAD = TestBotSloppy
+                ? 0.10 - 0.17 * ((noteIndex * 2654435761u % 1000u) / 1000.0)
+                : 0.015;
             if (next == null)
             {
                 Injected.Clear();
@@ -401,6 +405,17 @@ namespace YARG.Input.Touch
                 {
                     // Sliding across lanes moves the finger's fret (hammer-ons, pull-offs).
                     int now = LaneAt(position);
+                    // A finger resting on a lane edge wobbles: it has to move a little way into
+                    // the next lane before that counts as a sweep.
+                    if (now >= 0 && now != lane)
+                    {
+                        float margin = (Screen.dpi > 0f ? Screen.dpi : 400f) * SWEEP_MARGIN_INCHES;
+                        var back = position + new Vector2(now > lane ? -margin : margin, 0f);
+                        if (LaneAt(back) != now)
+                        {
+                            now = lane;
+                        }
+                    }
                     if (now >= 0)
                     {
                         if (now != lane)
@@ -477,10 +492,10 @@ namespace YARG.Input.Touch
         // frets (chords included), and holding a finger strums through fast repeats of the
         // note just played.
 
-        /// <summary>How early a tap may come and still play the next note (it waits for it).</summary>
-        private const double TAP_EARLY = 0.22;
-        /// <summary>A tap that finds no note this long after it is dropped.</summary>
-        private const float TAP_EXPIRY = 0.25f;
+        /// <summary>How early a tap may come and still play the next note (at once).</summary>
+        private const double TAP_REACH = 0.11;
+        /// <summary>How long a tap may wait to be used (the let-go frame).</summary>
+        private const float TAP_HOLD_OVER = 0.08f;
         /// <summary>Holding plays repeats of the last note when they follow within this gap.</summary>
         private const double AUTO_STRUM_GAP = 0.3;
 
@@ -492,6 +507,8 @@ namespace YARG.Input.Touch
         private float _lastTapTime = float.MinValue;
         /// <summary>Touches this close together count as one tap.</summary>
         private const float TAP_MERGE = 0.05f;
+        /// <summary>How far into a new lane a sliding finger must go to count (about 2 mm).</summary>
+        private const float SWEEP_MARGIN_INCHES = 0.08f;
 
         private void ResetTaps()
         {
@@ -512,21 +529,21 @@ namespace YARG.Input.Touch
             {
                 ResetTaps(); // Restarted or rewound.
             }
-            // Fingers landing together (a chord grab) are one tap, not several.
-            if (newTap && now - _lastTapTime > TAP_MERGE)
+
+            // A tap (or a sweep into another lane) plays the next note right then, if that note
+            // is close enough; a tap long before any note does nothing. Nothing is saved up to
+            // play later, so notes only sound when a finger moves.
+            bool tap = (newTap && now - _lastTapTime > TAP_MERGE) || (slid && !newTap);
+            if (tap)
             {
-                _pendingTaps.Enqueue(now);
                 _lastTapTime = now;
+                if (next != null && untilNext <= TAP_REACH && _pendingTaps.Count == 0)
+                {
+                    _pendingTaps.Enqueue(now);
+                }
             }
-            // A finger swept into another lane is a tap too (solos played by sweeping back and
-            // forth without lifting). Only one waits at a time, so a long sweep can't bank taps.
-            else if (slid && !newTap && _pendingTaps.Count == 0)
-            {
-                _pendingTaps.Enqueue(now);
-                _lastTapTime = now;
-            }
-            while (_pendingTaps.Count > 0 && now - _pendingTaps.Peek() > TAP_EXPIRY &&
-                (next == null || untilNext > TAP_EARLY))
+            // A tap waits at most a couple of frames (for the let-go frame below).
+            while (_pendingTaps.Count > 0 && now - _pendingTaps.Peek() > TAP_HOLD_OVER)
             {
                 _pendingTaps.Dequeue();
             }
@@ -538,12 +555,13 @@ namespace YARG.Input.Touch
                 return held != 0 ? (_lastHitMask != 0 ? _lastHitMask : 1 << 2) : 0;
             }
 
-            bool inWindow = untilNext <= RETAP_LEAD;
-            bool tapWaiting = _pendingTaps.Count > 0 && untilNext <= TAP_EARLY;
-            bool autoStrum = held != 0 && need == _lastHitMask && noteIndex != _lastHitIndex &&
+            bool tapWaiting = _pendingTaps.Count > 0;
+            // Auto strum: a held finger replays a repeated chord (two frets or more) on the beat,
+            // never early. Single notes always need their own tap.
+            bool autoStrum = held != 0 && IsChord(need) && need == _lastHitMask && untilNext <= 0.0 &&
                 next.Time > _lastHitTime && next.Time - _lastHitTime <= AUTO_STRUM_GAP;
 
-            if (inWindow && noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
+            if (noteIndex != _lastHitIndex && (tapWaiting || autoStrum))
             {
                 if (_lastOutput == need)
                 {
@@ -563,6 +581,8 @@ namespace YARG.Input.Touch
             // Between notes, a held finger keeps the last note's frets down (sustains).
             return held != 0 ? _lastHitMask : 0;
         }
+
+        private static bool IsChord(int mask) => (mask & (mask - 1)) != 0;
 
         private float _nextSearch;
 
