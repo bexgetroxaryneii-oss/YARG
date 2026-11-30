@@ -709,6 +709,9 @@ namespace YARG.Menu.ScoreScreen
             buttons.Add(_scrollUpEntry);
             buttons.Add(_scrollDownEntry);
             _ = Navigator.Instance.PushScheme(new(buttons, true));
+#if UNITY_IOS || UNITY_ANDROID || YARG_MOBILE_UI
+            RebuildTouchRow(buttons);
+#endif
         }
 
         private void ShowReplayAnalysis(SongEntry song, ScoreScreenStats scoreScreenStats)
@@ -747,6 +750,79 @@ namespace YARG.Menu.ScoreScreen
 
         private const float PORTRAIT_CARD_WIDTH = 485f;
         private const float PORTRAIT_BUTTON_HEIGHT = 150f;
+        private const float PORTRAIT_ROW_HEIGHT = 120f;
+
+        private RectTransform _touchRow;
+
+        /// <summary>
+        /// Big buttons for the score screen's other actions (the help bar's are too small to
+        /// tap): every entry of the navigation scheme except Continue and scrolling.
+        /// </summary>
+        private void RebuildTouchRow(List<NavigationScheme.Entry> entries)
+        {
+            if (_cardScrollRect == null)
+            {
+                return;
+            }
+            if (_touchRow == null)
+            {
+                _touchRow = new GameObject("[Touch Buttons]", typeof(RectTransform)).GetComponent<RectTransform>();
+                _touchRow.SetParent(_cardScrollRect.transform.parent, false);
+                _touchRow.pivot = new Vector2(0.5f, 0f);
+                _touchRow.sizeDelta = new Vector2(0f, PORTRAIT_ROW_HEIGHT);
+                var layout = _touchRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+                layout.spacing = 18f;
+                layout.childControlWidth = layout.childControlHeight = true;
+                layout.childForceExpandWidth = layout.childForceExpandHeight = true;
+                _touchRow.gameObject.SetActive(Screen.height > Screen.width);
+                _portraitParentSize = Vector2.zero; // Lay it out with the rest.
+            }
+            foreach (Transform child in _touchRow)
+            {
+                Destroy(child.gameObject);
+            }
+
+            foreach (var entry in entries)
+            {
+                var color = entry.Action switch
+                {
+                    MenuAction.Red    => new Color(0.92f, 0.25f, 0.3f),
+                    MenuAction.Yellow => new Color(0.98f, 0.7f, 0.18f),
+                    MenuAction.Blue   => new Color(0.2f, 0.5f, 1f),
+                    MenuAction.Orange => new Color(1f, 0.5f, 0.15f),
+                    _                 => Color.clear,
+                };
+                if (color.a == 0f)
+                {
+                    continue; // Continue (its own big button), scrolling, and the like.
+                }
+
+                var go = new GameObject("[Touch Button] " + entry.LocalizationKey, typeof(RectTransform));
+                go.transform.SetParent(_touchRow, false);
+                var image = go.AddComponent<Image>();
+                image.color = color;
+                var button = go.AddComponent<Button>();
+                button.targetGraphic = image;
+                var captured = entry;
+                button.onClick.AddListener(() => captured.Invoke());
+
+                var label = new GameObject("Label", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+                label.rectTransform.SetParent(go.transform, false);
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(10f, 6f);
+                label.rectTransform.offsetMax = new Vector2(-10f, -6f);
+                label.font = _songTitle.font;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 18f;
+                label.fontSizeMax = 40f;
+                label.fontStyle = FontStyles.Bold;
+                label.alignment = TextAlignmentOptions.Center;
+                label.color = new Color(0.08f, 0.06f, 0.16f);
+                label.raycastTarget = false;
+                label.text = entry.DisplayName.ToUpperInvariant();
+            }
+        }
 
         private bool _portraitApplied;
         private Vector2 _portraitParentSize;
@@ -801,10 +877,19 @@ namespace YARG.Menu.ScoreScreen
             EnsureBigContinue(scroll);
             _bigContinue.SetActive(portrait);
             // Kept just under the cards (the safe-area fitting may move the scroll view's anchors).
+            // (Placed through the safe-area fitter, which owns the anchors of this canvas's
+            // children, from the scroll view's own unfitted anchor.)
+            float bottomAnchor = IosMenuLayout.TryGetPlacement(scroll, out var scrollMin, out _) ? scrollMin.y : scroll.anchorMin.y;
             var buttonRect = (RectTransform) _bigContinue.transform;
-            buttonRect.anchorMin = new Vector2(0.06f, scroll.anchorMin.y);
-            buttonRect.anchorMax = new Vector2(0.94f, scroll.anchorMin.y);
+            IosMenuLayout.Place(buttonRect, new Vector2(0.06f, bottomAnchor), new Vector2(0.94f, bottomAnchor));
             buttonRect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
+            if (_touchRow != null)
+            {
+                // The other actions (restart, favourite, advanced...) in a row above it.
+                _touchRow.gameObject.SetActive(portrait);
+                IosMenuLayout.Place(_touchRow, new Vector2(0.06f, bottomAnchor), new Vector2(0.94f, bottomAnchor));
+                _touchRow.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f + PORTRAIT_BUTTON_HEIGHT + 20f);
+            }
             // Its box was laid out for a wide header: in portrait the score sits further left,
             // clear of the band stars.
             if (_bandScore.transform.parent is RectTransform scoreBox)
@@ -818,7 +903,7 @@ namespace YARG.Menu.ScoreScreen
 
             // Room for the button below; the rest is filled by the scaled-up cards.
             // (The card's result banner hangs below its bottom edge: leave room for it too.)
-            scroll.offsetMin += new Vector2(0f, PORTRAIT_BUTTON_HEIGHT + 110f);
+            scroll.offsetMin += new Vector2(0f, PORTRAIT_BUTTON_HEIGHT + PORTRAIT_ROW_HEIGHT + 130f);
             // The scroll view's size, worked out from its anchors (its rect may not be updated yet).
             var size = Vector2.Scale(parentSize, scroll.anchorMax - scroll.anchorMin) + scroll.offsetMax - scroll.offsetMin;
             if (size.x < 100f || size.y < 100f)
