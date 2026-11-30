@@ -228,6 +228,8 @@ namespace YARG.Input.Touch
         // lane (or the middle for open notes), the finger left down until the next tap.
 
         public static bool TestBotOn;
+        public static bool TestBotSweep;
+        private int _botLane = -1;
         public static string TestBotStatus = "not running";
         private int _botNoteIndex = -1;
 
@@ -249,8 +251,22 @@ namespace YARG.Input.Touch
                 {
                     lane++;
                 }
-                Injected.Clear();
-                Injected[5000 + noteIndex % 1000] = LaneCenter(lane);
+                if (TestBotSweep)
+                {
+                    // One finger that never lifts, swept to (near) each note's lane; a repeat
+                    // of the same lane goes to the next lane over, like a real sweep.
+                    if (lane == _botLane)
+                    {
+                        lane = lane < _frets.Length - 1 ? lane + 1 : lane - 1;
+                    }
+                    _botLane = lane;
+                    Injected[4999] = LaneCenter(lane);
+                }
+                else
+                {
+                    Injected.Clear();
+                    Injected[5000 + noteIndex % 1000] = LaneCenter(lane);
+                }
             }
 
             var stats = _player.Engine.BaseStats;
@@ -352,6 +368,7 @@ namespace YARG.Input.Touch
             // Fingers: which lane each is on now, and any new touch.
             int heldMask = 0;
             bool newLaneTouch = false;
+            bool slid = false;
             _seenTouches.Clear();
             _surface.gameObject.SetActive(true);
 #if UNITY_EDITOR
@@ -386,6 +403,10 @@ namespace YARG.Input.Touch
                     int now = LaneAt(position);
                     if (now >= 0)
                     {
+                        if (now != lane)
+                        {
+                            slid = true; // Sweeping into another lane plays like a tap.
+                        }
                         lane = now;
                         _touchLanes[id] = lane;
                     }
@@ -405,7 +426,7 @@ namespace YARG.Input.Touch
             }
 
             int need = next != null ? FretMask(next) : 0;
-            int output = ForgivingOutput(next, need, untilNext, heldMask, newLaneTouch, engine.NoteIndex);
+            int output = ForgivingOutput(next, need, untilNext, heldMask, newLaneTouch, slid, engine.NoteIndex);
 
             // Open notes are hit by letting go of everything: a fresh tap on the lanes
             // presses for a frame and then lets go for as long as the open note is next.
@@ -483,7 +504,8 @@ namespace YARG.Input.Touch
             _openNote = null;
         }
 
-        private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, int noteIndex)
+        private int ForgivingOutput(GuitarNote next, int need, double untilNext, int held, bool newTap, bool slid,
+            int noteIndex)
         {
             float now = Time.unscaledTime;
             if (noteIndex < _lastHitIndex)
@@ -492,6 +514,13 @@ namespace YARG.Input.Touch
             }
             // Fingers landing together (a chord grab) are one tap, not several.
             if (newTap && now - _lastTapTime > TAP_MERGE)
+            {
+                _pendingTaps.Enqueue(now);
+                _lastTapTime = now;
+            }
+            // A finger swept into another lane is a tap too (solos played by sweeping back and
+            // forth without lifting). Only one waits at a time, so a long sweep can't bank taps.
+            else if (slid && !newTap && _pendingTaps.Count == 0)
             {
                 _pendingTaps.Enqueue(now);
                 _lastTapTime = now;

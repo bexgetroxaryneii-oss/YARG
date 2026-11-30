@@ -22,7 +22,11 @@ namespace YARG
         {
             if (!hasFocus)
             {
-                if (SettingsManager.Settings.MuteOnFocusLoss.Value && !_mutedFromFocusLoss)
+                // Phones: never. iOS can report a focus loss while the app is still launching,
+                // which left the music muted until a restart; the system pauses a backgrounded
+                // app's audio by itself anyway.
+                if (SettingsManager.Settings.MuteOnFocusLoss.Value && !_mutedFromFocusLoss &&
+                    !Application.isMobilePlatform)
                 {
                     GlobalAudioHandler.SetMasterVolume(0);
                     _mutedFromFocusLoss = true;

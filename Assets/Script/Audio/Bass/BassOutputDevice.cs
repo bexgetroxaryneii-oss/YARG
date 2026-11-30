@@ -121,6 +121,20 @@ namespace YARG.Audio.BASS
                 return true;
             }
 
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            // Phones: right at launch the system may not hand over the audio session yet (the
+            // app is still coming to the front), so the first try can fail. Try again briefly.
+            for (int attempt = 1; attempt <= 10; attempt++)
+            {
+                YargLogger.LogFormatWarning("BASS init failed ({0}), retrying ({1})", Bass.LastError, attempt);
+                System.Threading.Thread.Sleep(200);
+                if (Bass.Init(deviceId, DEFAULT_SAMPLE_RATE, flags, IntPtr.Zero) || Bass.LastError == Errors.Already)
+                {
+                    return true;
+                }
+            }
+#endif
+
             YargLogger.LogFormatError("Failed to initialize BASS device '{0}': {1}!", name, Bass.LastError);
             return false;
         }
