@@ -256,6 +256,10 @@ namespace YARG.Input.Touch
         /// <summary>0 = off, 1 = hold green, 2 = hold all five lanes.</summary>
         public static int TestBotHold;
         public static bool TestBotHuman;
+        public static bool TestBotSwipe;
+        public static int BotSwipes;
+        private int _botSwipeFrames;
+        private GuitarNote _botSwipedNote;
         private readonly Dictionary<int, int> _humanFingers = new();
         private int _botNextId = 9000;
         private readonly Dictionary<int, int> _botHeldIds = new();
@@ -419,8 +423,40 @@ namespace YARG.Input.Touch
                 }
             }
 
+            // Swipe test: while holding a long note, slide the fingers up (star power) without
+            // lifting them.
+            if (TestBotSwipe && TestBotHuman && _humanFingers.Count > 0)
+            {
+                var notes = _player.NoteTrack.Notes;
+                int hitIndex = noteIndex - 1;
+                var held = hitIndex >= 0 && hitIndex < notes.Count ? notes[hitIndex] : null;
+                if (held != null && held.IsSustain && held.WasHit && _gameManager.InputTime > held.Time + 0.1 &&
+                    _gameManager.InputTime < held.TimeEnd - 0.1 && _player.Engine.CanStarPowerActivate &&
+                    !_player.Engine.BaseStats.IsStarPowerActive && _botSwipeFrames == 0 && _botSwipedNote != held)
+                {
+                    _botSwipedNote = held;
+                    _botSwipeFrames = 10;
+                }
+                if (_botSwipeFrames > 0)
+                {
+                    _botSwipeFrames--;
+                    float step = (Screen.dpi > 0f ? Screen.dpi : 400f) * 0.07f;
+                    foreach (int fid in _humanFingers.Values)
+                    {
+                        if (Injected.TryGetValue(fid, out var at))
+                        {
+                            Injected[fid] = at + new Vector2(0f, step);
+                        }
+                    }
+                    if (_botSwipeFrames == 0)
+                    {
+                        BotSwipes++;
+                    }
+                }
+            }
+
             var stats = _player.Engine.BaseStats;
-            TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}, sustain drops {SustainDrops}";
+            TestBotStatus = $"hit {stats.NotesHit} of {noteIndex} passed (total {stats.TotalNotes}), combo {stats.Combo}, sustain drops {SustainDrops}, swipes {BotSwipes}, star power {(stats.IsStarPowerActive ? "on" : "off")}";
         }
 
         private Vector2 LaneCenter(int lane)
@@ -541,6 +577,7 @@ namespace YARG.Input.Touch
                         lane = LaneAt(position, anywhere: true);
                     }
                     _touchLanes[id] = lane;
+                    _touchDownY[id] = position.y;
                     if (lane >= 0)
                     {
                         newLaneTouch = true;
@@ -550,13 +587,17 @@ namespace YARG.Input.Touch
                 else if (lane >= 0)
                 {
                     // Sliding across lanes moves the finger's fret (hammer-ons, pull-offs).
-                    int now = LaneAt(position);
+                    // Only sideways movement counts: the lanes are read at the height the finger
+                    // went down, so moving up or down the (narrowing) highway, as in a swipe up
+                    // for star power, keeps the finger on its lane.
+                    var level = new Vector2(position.x, _touchDownY.TryGetValue(id, out float downY) ? downY : position.y);
+                    int now = LaneAt(level);
                     // A finger resting on a lane edge wobbles: it has to move a little way into
                     // the next lane before that counts as a sweep.
                     if (now >= 0 && now != lane)
                     {
                         float margin = (Screen.dpi > 0f ? Screen.dpi : 400f) * SWEEP_MARGIN_INCHES;
-                        var back = position + new Vector2(now > lane ? -margin : margin, 0f);
+                        var back = level + new Vector2(now > lane ? -margin : margin, 0f);
                         if (LaneAt(back) != now)
                         {
                             now = lane;
@@ -575,9 +616,8 @@ namespace YARG.Input.Touch
 
                 if (lane >= 0 && SwipedUp(id, position) && OnTouchOffHighway(engine))
                 {
-                    // Swipe up: star power. The finger stops holding its fret and glows gold.
-                    lane = -1;
-                    _touchLanes[id] = -1;
+                    // Swipe up: star power. The finger keeps holding its fret (a long note
+                    // being held carries on) and glows gold for a moment.
                     _goldAt[id] = Time.unscaledTime;
                 }
 
@@ -594,6 +634,7 @@ namespace YARG.Input.Touch
                 _swipeAnchors.Remove(id);
                 _swiped.Remove(id);
                 _goldAt.Remove(id); // Touch ids are reused; the marker keeps its own flare.
+                _touchDownY.Remove(id);
             }
             foreach (int id in _touchLanes.Keys.Where(id => !_seenTouches.Contains(id)).ToList())
             {
@@ -914,6 +955,8 @@ namespace YARG.Input.Touch
         private readonly Dictionary<int, (Vector2 Position, float Time)> _swipeAnchors = new();
         private readonly HashSet<int> _swiped = new();
         private readonly Dictionary<int, float> _goldAt = new();
+        /// <summary>Screen height each finger went down at (lanes are read there when sliding).</summary>
+        private readonly Dictionary<int, float> _touchDownY = new();
 
         /// <summary>A quick, mostly upward flick of a finger (each finger counts once).</summary>
         private bool SwipedUp(int id, Vector2 position)
