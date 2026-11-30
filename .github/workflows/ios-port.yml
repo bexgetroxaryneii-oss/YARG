@@ -68,6 +68,8 @@ jobs:
         run: |
           dotnet tool install --global NuGetForUnity.Cli
           export PATH="$PATH:$HOME/.dotnet/tools"
+          # nuget.org's old v2 API times out from the build machines: use the v3 feed.
+          sed -i '' 's#http://www.nuget.org/api/v2/#https://api.nuget.org/v3/index.json#g' Assets/NuGet.config
           # nuget.org sometimes times out on one package; restore again (it skips what it has).
           for attempt in 1 2 3 4; do
             if nugetforunity restore; then exit 0; fi
