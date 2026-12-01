@@ -721,7 +721,7 @@ namespace YARG.Input.Touch
         /// <summary>How long a tap may wait to be used (the let-go frame).</summary>
         private const float TAP_HOLD_OVER = 0.08f;
         /// <summary>Holding plays repeats of the last note when they follow within this gap.</summary>
-        private const double AUTO_STRUM_GAP = 0.35;
+        private const double AUTO_STRUM_GAP = 0.42;
 
         /// <summary>Taps waiting for a note, oldest first (fast runs can have several).</summary>
         private readonly Queue<float> _pendingTaps = new();
@@ -865,12 +865,12 @@ namespace YARG.Input.Touch
 
         private static bool IsChord(int mask) => (mask & (mask - 1)) != 0;
 
-        /// <summary>Hold to strum only in runs faster than 16th notes: 16ths and slower are tapped.</summary>
-        private const double AUTO_STRUM_MAX_BEATS = 0.22; // 1/6 beat (0.167) plays itself, 1/4 (0.25) is tapped
+        /// <summary>Hold to strum in runs of 8th notes or faster; quarter notes and slower are tapped.</summary>
+        private const double AUTO_STRUM_MAX_BEATS = 0.55; // 8th notes (0.5 beat) and faster play themselves; quarter notes are tapped
 
         /// <summary>
         /// Whether the next note follows the last hit one closely enough to play itself under
-        /// resting fingers: under a 16th note apart (sextuplets, 32nds), and under AUTO_STRUM_GAP.
+        /// resting fingers: an 8th note apart or closer, and under AUTO_STRUM_GAP.
         /// </summary>
         private bool IsFastRun(GuitarNote next)
         {
